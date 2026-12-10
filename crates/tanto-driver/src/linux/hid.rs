@@ -1,0 +1,534 @@
+use crate::protocol::{
+    PreparedProfile, Report, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, polling_report,
+};
+use nix::fcntl::{Flock, FlockArg};
+use nix::libc;
+use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs::{File, OpenOptions, read_dir, read_to_string};
+use std::io::{self, Read};
+use std::os::fd::{AsFd, AsRawFd};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const VENDOR_ID: u16 = 0x1d57;
+const WIRED_ID: u16 = 0x3005;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsbMode {
+    Wired,
+    Receiver,
+}
+
+impl fmt::Display for UsbMode {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            Self::Wired => "Wired USB",
+            Self::Receiver => "2.4 GHz receiver",
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbDevice {
+    pub mode: UsbMode,
+    pub port: String,
+    target: Option<Target>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Target {
+    node: PathBuf,
+    hid: PathBuf,
+    usb: PathBuf,
+    device_number: String,
+    major_minor: String,
+}
+
+impl UsbDevice {
+    pub fn configuration_node(&self) -> Option<&Path> {
+        self.target.as_ref().map(|target| target.node.as_path())
+    }
+
+    /// The matching wired configuration interface and report layout are present.
+    /// Permissions and device identity are checked again on the opened file.
+    pub fn supports_configuration(&self) -> bool {
+        self.mode == UsbMode::Wired && self.target.is_some()
+    }
+
+    fn wired_target(&self) -> io::Result<&Target> {
+        self.target
+            .as_ref()
+            .filter(|_| self.mode == UsbMode::Wired)
+            .ok_or_else(|| {
+                io::Error::other(
+                    "Select a wired Tanto T4 with matching configuration interface 02.",
+                )
+            })
+    }
+}
+
+pub fn discover_usb() -> io::Result<Vec<UsbDevice>> {
+    discover_at(Path::new("/sys"), Path::new("/dev"))
+}
+
+fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
+    let mut devices = BTreeMap::new();
+    for entry in read_dir(sys.join("bus/usb/devices"))?.flatten() {
+        let path = entry.path();
+        let Some(mode) = usb_mode(&path) else {
+            continue;
+        };
+        if let Ok(usb) = path.canonicalize() {
+            devices.insert(
+                usb,
+                UsbDevice {
+                    mode,
+                    port: entry.file_name().to_string_lossy().into_owned(),
+                    target: None,
+                },
+            );
+        }
+    }
+
+    let hidraw = sys.join("class/hidraw");
+    let entries = match read_dir(&hidraw) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(devices.into_values().collect());
+        }
+        Err(error) => return Err(error),
+    };
+    let mut ambiguous = std::collections::BTreeSet::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(hid) = path.join("device").canonicalize() else {
+            continue;
+        };
+        let Some(interface) = hid
+            .ancestors()
+            .skip(1)
+            .find(|parent| parent.join("bInterfaceNumber").is_file())
+        else {
+            continue;
+        };
+        if attr(interface, "bInterfaceNumber").as_deref() != Some("02") {
+            continue;
+        }
+        let Some(usb) = interface.parent() else {
+            continue;
+        };
+        let Some(device) = devices.get_mut(usb) else {
+            continue;
+        };
+        let Ok(descriptor) = std::fs::read(hid.join("report_descriptor")) else {
+            continue;
+        };
+        let Ok(lengths) = feature_lengths(&descriptor) else {
+            continue;
+        };
+        let expected: &[(u8, usize)] = match device.mode {
+            UsbMode::Wired => &WIRED_FEATURE_LENGTHS,
+            UsbMode::Receiver => &[(6, 9)],
+        };
+        if !matches_lengths(&lengths, expected) {
+            continue;
+        }
+        let (Some(device_number), Some(major_minor)) = (attr(usb, "devnum"), attr(&path, "dev"))
+        else {
+            continue;
+        };
+        if device.target.is_some() {
+            ambiguous.insert(usb.to_path_buf());
+        }
+        device.target = Some(Target {
+            node: dev.join(entry.file_name()),
+            usb: usb.into(),
+            hid,
+            device_number,
+            major_minor,
+        });
+    }
+    for usb in ambiguous {
+        devices.get_mut(&usb).expect("matched USB device").target = None;
+    }
+    Ok(devices.into_values().collect())
+}
+
+fn attr(path: &Path, key: &str) -> Option<String> {
+    read_to_string(path.join(key))
+        .ok()
+        .map(|value| value.trim().to_ascii_lowercase())
+}
+
+fn usb_mode(path: &Path) -> Option<UsbMode> {
+    if attr(path, "idVendor").as_deref() != Some("1d57") {
+        return None;
+    }
+    match attr(path, "idProduct").as_deref()? {
+        "3005" => Some(UsbMode::Wired),
+        "3006" => Some(UsbMode::Receiver),
+        _ => None,
+    }
+}
+
+fn matches_lengths(lengths: &BTreeMap<u8, usize>, expected: &[(u8, usize)]) -> bool {
+    expected
+        .iter()
+        .all(|(id, len)| lengths.get(id) == Some(len))
+}
+
+/// Parse HID global items and accumulate the full Feature bit width for each ID.
+fn feature_lengths(mut descriptor: &[u8]) -> io::Result<BTreeMap<u8, usize>> {
+    #[derive(Clone, Copy, Default)]
+    struct Global {
+        size: u32,
+        count: u32,
+        id: u8,
+    }
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid HID report descriptor");
+    let mut state = Global::default();
+    let mut stack = Vec::new();
+    let mut lengths = BTreeMap::<u8, usize>::new();
+    while let Some((&prefix, items)) = descriptor.split_first() {
+        if prefix == 0xfe {
+            let size = usize::from(*items.first().ok_or_else(invalid)?);
+            descriptor = items.get(2 + size..).ok_or_else(invalid)?;
+            continue;
+        }
+        let width = [0, 1, 2, 4][usize::from(prefix & 3)];
+        let value_bytes = items.get(..width).ok_or_else(invalid)?;
+        descriptor = &items[width..];
+        let mut bytes = [0; 4];
+        bytes[..width].copy_from_slice(value_bytes);
+        let value = u32::from_le_bytes(bytes);
+        match prefix & 0xfc {
+            0x74 => state.size = value,
+            0x94 => state.count = value,
+            0x84 => {
+                state.id = u8::try_from(value)
+                    .ok()
+                    .filter(|&id| id != 0)
+                    .ok_or_else(invalid)?
+            }
+            0xa4 => stack.push(state),
+            0xb4 => state = stack.pop().ok_or_else(invalid)?,
+            0xb0 => {
+                let width = (state.size as usize)
+                    .checked_mul(state.count as usize)
+                    .ok_or_else(invalid)?;
+                let sum = lengths.entry(state.id).or_default();
+                *sum = sum.checked_add(width).ok_or_else(invalid)?;
+            }
+            _ => {}
+        }
+    }
+    if !stack.is_empty() {
+        return Err(invalid());
+    }
+    for width in lengths.values_mut() {
+        *width = width.div_ceil(8) + 1; // hidraw includes the report ID prefix.
+    }
+    Ok(lengths)
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct RawInfo {
+    bus: u32,
+    vendor: u16,
+    product: u16,
+}
+
+#[repr(C)]
+struct RawDescriptor {
+    size: u32,
+    bytes: [u8; 4096],
+}
+
+nix::ioctl_read!(raw_info, b'H', 0x03, RawInfo);
+nix::ioctl_read!(descriptor_size, b'H', 0x01, libc::c_int);
+nix::ioctl_read!(raw_descriptor, b'H', 0x02, RawDescriptor);
+
+impl Target {
+    fn open(&self, write: bool) -> io::Result<File> {
+        let stale = || {
+            io::Error::other(
+                "The selected mouse changed or reconnected. Refresh and select it again.",
+            )
+        };
+        let file = OpenOptions::new()
+            .read(true)
+            .write(write)
+            .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+            .open(&self.node)?;
+        let metadata = file.metadata()?;
+        if !metadata.file_type().is_char_device() {
+            return Err(stale());
+        }
+        let (major, minor) = (libc::major(metadata.rdev()), libc::minor(metadata.rdev()));
+        let class = Path::new("/sys/class/hidraw").join(self.node.file_name().ok_or_else(stale)?);
+        if self.major_minor != format!("{major}:{minor}")
+            || attr(&class, "dev").as_ref() != Some(&self.major_minor)
+            || class.join("device").canonicalize().ok().as_ref() != Some(&self.hid)
+            || attr(&self.usb, "devnum").as_ref() != Some(&self.device_number)
+        {
+            return Err(stale());
+        }
+        let mut identity = RawInfo::default();
+        let mut size = 0;
+        // The ioctl structs are repr(C) and the fd and pointers are valid for these calls.
+        unsafe {
+            raw_info(file.as_raw_fd(), &mut identity)?;
+            descriptor_size(file.as_raw_fd(), &mut size)?;
+        }
+        if (identity.bus, identity.vendor, identity.product) != (3, VENDOR_ID, WIRED_ID) {
+            return Err(stale());
+        }
+        if !(1..=4096).contains(&size) {
+            return Err(io::Error::other("Invalid hidraw descriptor size."));
+        }
+        let mut descriptor = RawDescriptor {
+            size: size as u32,
+            bytes: [0; 4096],
+        };
+        // Same contract as descriptor_size; the array is the full kernel ABI size.
+        unsafe { raw_descriptor(file.as_raw_fd(), &mut descriptor)? };
+        if descriptor.size != size as u32
+            || !matches_lengths(
+                &feature_lengths(&descriptor.bytes[..size as usize])?,
+                &WIRED_FEATURE_LENGTHS,
+            )
+        {
+            return Err(io::Error::other(
+                "The opened hidraw interface does not have the wired Tanto report layout.",
+            ));
+        }
+        Ok(file)
+    }
+}
+
+#[derive(Debug)]
+pub struct ApplyError {
+    pub accepted: usize,
+    pub failed_report: Option<&'static str>,
+    pub source: io::Error,
+}
+
+impl fmt::Display for ApplyError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(report) = self.failed_report {
+            write!(
+                out,
+                "{report} write failed after {} report(s) acknowledged: {}. Settings may be partially applied; no retry was attempted.",
+                self.accepted, self.source
+            )
+        } else {
+            write!(
+                out,
+                "Could not open the wired configuration interface; no reports sent: {}",
+                self.source
+            )
+        }
+    }
+}
+
+impl std::error::Error for ApplyError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+/// Apply a validated profile in order. Never retry a write after an error.
+pub fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
+    write_reports(device, prepared.reports())
+}
+
+/// Update only the polling rate without replacing the other settings blocks.
+pub fn set_polling(device: &UsbDevice, rate: u16) -> Result<(), String> {
+    let report = polling_report(rate)?;
+    write_reports(device, &[report]).map_err(|error| error.to_string())
+}
+
+fn write_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
+    let before_write = |source| ApplyError {
+        accepted: 0,
+        failed_report: None,
+        source,
+    };
+    let file = device
+        .wired_target()
+        .and_then(|target| target.open(true))
+        .map_err(before_write)?;
+    let file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
+        .map_err(|(_, error)| before_write(error.into()))?;
+    send_reports(reports, |report| {
+        let mut buffer = [0; 59];
+        let len = report.bytes().len();
+        buffer[..len].copy_from_slice(report.bytes());
+        let request = nix::request_code_readwrite!(b'H', 0x06, len);
+        // HIDIOCSFEATURE takes a writable buffer of exactly the encoded length.
+        let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
+        if result < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if result as usize != len {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                "Short HID Feature transfer",
+            ));
+        }
+        Ok(())
+    })
+}
+
+fn send_reports(
+    reports: &[Report],
+    mut send: impl FnMut(&Report) -> io::Result<()>,
+) -> Result<(), ApplyError> {
+    for (accepted, report) in reports.iter().enumerate() {
+        send(report).map_err(|source| ApplyError {
+            accepted,
+            failed_report: Some(report.name()),
+            source,
+        })?;
+    }
+    Ok(())
+}
+
+/// Listen for existing wired stage notifications without sending GET/SET_REPORT.
+pub fn watch_dpi(
+    device: &UsbDevice,
+    duration: Duration,
+    mut stage_changed: impl FnMut(u8),
+) -> io::Result<()> {
+    let mut file = device.wired_target()?.open(false)?;
+    let start = Instant::now();
+    loop {
+        let remaining = duration.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Ok(());
+        }
+        let mut fds = [PollFd::new(file.as_fd(), PollFlags::POLLIN)];
+        let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as u32;
+        let timeout = PollTimeout::try_from(milliseconds).expect("bounded poll timeout");
+        match poll(&mut fds, timeout) {
+            Err(nix::errno::Errno::EINTR) | Ok(0) => continue,
+            Err(error) => return Err(error.into()),
+            Ok(_) => {}
+        }
+        let events = fds[0].revents().unwrap_or_else(PollFlags::empty);
+        if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
+            return Err(io::Error::other("Wired mouse disconnected."));
+        }
+        let mut buffer = [0; 64];
+        match file.read(&mut buffer) {
+            Ok(0) => return Err(io::Error::other("Wired mouse disconnected.")),
+            Ok(len) => {
+                if let Some(stage) = decode_wired_dpi_stage(&buffer[..len]) {
+                    stage_changed(stage);
+                }
+            }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::Profile;
+
+    #[test]
+    fn selects_only_the_matching_configuration_interface() {
+        use std::fs::{create_dir_all, write};
+        use std::os::unix::fs::symlink;
+
+        struct TestTree(PathBuf);
+        impl Drop for TestTree {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let tree =
+            TestTree(std::env::temp_dir().join(format!("tanto-sysfs-test-{}", std::process::id())));
+        let inventory = tree.0.join("bus/usb/devices");
+        let class = tree.0.join("class/hidraw");
+        let dev = tree.0.join("dev");
+        create_dir_all(&inventory).unwrap();
+        create_dir_all(&class).unwrap();
+        let descriptor = [
+            0x75, 8, 0x85, 4, 0x95, 51, 0xb1, 0, 0x85, 5, 0x95, 12, 0xb1, 0, 0x85, 6, 0x95, 8,
+            0xb1, 0, 0x85, 8, 0x95, 58, 0xb1, 0,
+        ];
+
+        for (port, product) in [("1-5", "3005"), ("1-6", "3006")] {
+            let usb = inventory.join(port);
+            create_dir_all(&usb).unwrap();
+            write(usb.join("idVendor"), "1d57").unwrap();
+            write(usb.join("idProduct"), product).unwrap();
+            write(usb.join("devnum"), "3").unwrap();
+
+            for interface in ["01", "02"] {
+                let interface_path = usb.join(interface);
+                let hid = interface_path.join("hid-device");
+                create_dir_all(&hid).unwrap();
+                write(interface_path.join("bInterfaceNumber"), interface).unwrap();
+                write(hid.join("report_descriptor"), descriptor).unwrap();
+                let node = class.join(format!("hidraw{port}-{interface}"));
+                create_dir_all(&node).unwrap();
+                write(node.join("dev"), "240:0").unwrap();
+                symlink(&hid, node.join("device")).unwrap();
+            }
+        }
+
+        let devices = discover_at(&tree.0, &dev).unwrap();
+        assert_eq!(devices.len(), 2);
+        assert!(devices[0].supports_configuration());
+        assert_eq!(
+            devices[0].configuration_node(),
+            Some(dev.join("hidraw1-5-02").as_path())
+        );
+        assert!(!devices[1].supports_configuration());
+        assert!(devices[1].wired_target().is_err());
+    }
+
+    #[test]
+    fn parses_feature_sizes_with_push_pop_and_checks_truncation() {
+        let descriptor = [
+            0x85, 6, 0x75, 4, 0x95, 4, 0xb1, 0, 0xa4, 0x85, 4, 0x75, 8, 0x95, 51, 0xb1, 0, 0xb4,
+            0x95, 12, 0xb1, 0,
+        ];
+        assert_eq!(
+            feature_lengths(&descriptor).unwrap(),
+            BTreeMap::from([(4, 52), (6, 9)])
+        );
+        assert!(feature_lengths(&descriptor[..21]).is_err());
+        assert!(feature_lengths(&[0x85, 0]).is_err());
+    }
+
+    #[test]
+    fn stops_at_first_failure_without_retry() {
+        let profile = PreparedProfile::new(&Profile::main()).unwrap();
+        let mut seen = Vec::new();
+        let error = send_reports(profile.reports(), |report| {
+            seen.push(report.bytes()[0]);
+            if report.bytes()[0] == 5 {
+                return Err(io::Error::other("simulated failure"));
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(seen, [4, 5]);
+        assert_eq!(error.accepted, 1);
+        assert_eq!(error.failed_report, Some("Power"));
+    }
+}

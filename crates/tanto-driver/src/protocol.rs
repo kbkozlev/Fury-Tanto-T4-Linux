@@ -1,0 +1,135 @@
+//! Pure packet encoding. None of these functions performs hardware I/O.
+use crate::profile::{BUTTON_SLOTS, Profile, dpi_index};
+use crate::templates::{ACTIONS, BUTTON_NAMES, DPI_CODES, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER};
+
+pub const WIRED_FEATURE_LENGTHS: [(u8, usize); 4] = [(4, 52), (5, 13), (6, 9), (8, 59)];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Report {
+    Dpi([u8; 52]),
+    Power([u8; 13]),
+    Polling([u8; 9]),
+    Buttons([u8; 59]),
+}
+
+impl Report {
+    pub fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Dpi(bytes) => bytes,
+            Self::Power(bytes) => bytes,
+            Self::Polling(bytes) => bytes,
+            Self::Buttons(bytes) => bytes,
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Dpi(_) => "DPI",
+            Self::Power(_) => "Power",
+            Self::Polling(_) => "Polling",
+            Self::Buttons(_) => "Buttons",
+        }
+    }
+}
+
+pub fn polling_report(rate: u16) -> Result<Report, String> {
+    let interval = match rate {
+        125 => 8,
+        250 => 4,
+        500 => 2,
+        1000 => 1,
+        _ => return Err("Polling rate must be 125, 250, 500, or 1,000 Hz.".into()),
+    };
+    Ok(Report::Polling([6, 9, 1, interval, !interval, 0, 0, 0, 0]))
+}
+
+pub fn decode_wired_dpi_stage(bytes: &[u8]) -> Option<u8> {
+    match bytes {
+        [0x03, 0x10, 0x10, stage @ 1..=8, 0] => Some(*stage),
+        _ => None,
+    }
+}
+
+/// A complete prevalidated Main-based write. Unset values fall back to the preset,
+/// not the mouse's unknown stored settings.
+#[derive(Debug)]
+pub struct PreparedProfile([Report; 4]);
+
+impl PreparedProfile {
+    pub fn new(profile: &Profile) -> Result<Self, String> {
+        profile.validate()?;
+        if profile.advanced.lift_off_mm.is_some() {
+            return Err(
+                "Lift-off distance is local only. Clear it before writing to the mouse.".into(),
+            );
+        }
+
+        let mut dpi = MAIN_DPI;
+        if profile.stages.iter().any(|stage| stage.dpi.is_some()) {
+            dpi[5] = 0;
+            for (index, stage) in profile.stages.iter().enumerate() {
+                if let Some(code) = stage.dpi.and_then(dpi_index) {
+                    dpi[8 + index] = DPI_CODES[code];
+                    dpi[16 + index] = u8::from(code >= 200);
+                }
+                dpi[5] |= u8::from(stage.enabled) << index;
+            }
+        }
+        dpi[24] = profile.active_stage.unwrap_or(dpi[24]);
+        if dpi[5] & (1 << (dpi[24] - 1)) == 0 {
+            return Err("The active DPI stage must be enabled.".into());
+        }
+        if let Some(angle) = profile.advanced.angle_snapping {
+            dpi[3] = u8::from(angle);
+        }
+        if let Some(ripple) = profile.advanced.ripple_control {
+            dpi[4] = u8::from(ripple);
+        }
+        set_checksum(&mut dpi);
+
+        let mut power = MAIN_POWER;
+        if let Some(minutes) = profile.advanced.hibernation_minutes {
+            let minutes = minutes as u8;
+            power[4] = (power[4] & 0x0f) | (minutes & 0xf0);
+            power[5] = (power[5] & 0x0f) | ((minutes & 0x0f) << 4);
+        }
+        if let Some(seconds) = profile.advanced.sleep_seconds {
+            power[9] = (seconds / 30) as u8;
+        }
+        if let Some(milliseconds) = profile.advanced.debounce_ms {
+            power[10] = (milliseconds / 2) as u8;
+        }
+        set_checksum(&mut power);
+
+        let mut buttons = MAIN_BUTTONS;
+        for (index, (slot, action)) in BUTTON_SLOTS
+            .into_iter()
+            .zip(profile.button_actions())
+            .enumerate()
+        {
+            let Some(action) = action else { continue };
+            let code = ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
+                .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?;
+            let start = 3 + slot * 3;
+            buttons[start..start + 3].copy_from_slice(&[code, 0, 0]);
+        }
+        set_checksum(&mut buttons);
+
+        Ok(Self([
+            Report::Dpi(dpi),
+            Report::Power(power),
+            polling_report(profile.polling_hz.unwrap_or(1000))?,
+            Report::Buttons(buttons),
+        ]))
+    }
+
+    pub fn reports(&self) -> &[Report; 4] {
+        &self.0
+    }
+}
+
+fn set_checksum(bytes: &mut [u8]) {
+    let end = bytes.len() - 2;
+    let checksum: u16 = bytes[3..end].iter().map(|&byte| u16::from(byte)).sum();
+    bytes[end..].copy_from_slice(&checksum.to_be_bytes());
+}

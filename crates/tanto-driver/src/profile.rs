@@ -1,0 +1,459 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const FORMAT: &str = "tanto-linux/profile-v1";
+const SIZE_LIMIT: usize = 1024 * 1024;
+const WINDOWS_PROFILE_SIZE: usize = 0x80e0;
+const WINDOWS_MACRO_SIZE: usize = 0xf0;
+pub(crate) const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct DpiStage {
+    pub dpi: Option<u16>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Advanced {
+    #[serde(alias = "sleep_minutes")]
+    pub hibernation_minutes: Option<u16>,
+    pub debounce_ms: Option<u16>,
+    pub lift_off_mm: Option<u16>,
+    pub ripple_control: Option<bool>,
+    pub angle_snapping: Option<bool>,
+    pub sleep_seconds: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MacroEvent {
+    pub code: u8,
+    pub pressed: bool,
+    pub delay_ms: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Macro {
+    pub name: String,
+    pub events: Vec<MacroEvent>,
+}
+
+impl Macro {
+    fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() || self.name.chars().count() > 80 {
+            return Err("Use a macro name from 1 to 80 characters.".into());
+        }
+        if self.events.len() > 46 || self.events.iter().any(|event| event.code == 0) {
+            return Err("Use at most 46 macro events with nonzero key codes.".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Profile {
+    pub stages: [DpiStage; 8],
+    pub active_stage: Option<u8>,
+    pub forward_action: Option<u8>,
+    pub back_action: Option<u8>,
+    #[serde(default)]
+    pub other_actions: [Option<u8>; 4],
+    #[serde(default)]
+    pub advanced: Advanced,
+    #[serde(default)]
+    pub macros: Vec<Macro>,
+    #[serde(default)]
+    pub macro_bindings: [Option<String>; 6],
+    pub polling_hz: Option<u16>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ProfileFile {
+    format: String,
+    #[serde(flatten)]
+    profile: Profile,
+}
+
+impl Profile {
+    /// Built-in editor preset, not settings retrieved from a mouse.
+    pub fn main() -> Self {
+        Self {
+            stages: [800, 1600, 2400, 3200, 4800, 7200, 12000, 0].map(|dpi| DpiStage {
+                dpi: (dpi != 0).then_some(dpi),
+                enabled: dpi != 0,
+            }),
+            active_stage: Some(2),
+            forward_action: Some(0),
+            back_action: Some(0),
+            other_actions: [Some(1), Some(2), Some(3), Some(6)],
+            advanced: Advanced {
+                hibernation_minutes: Some(10),
+                debounce_ms: Some(8),
+                ripple_control: Some(true),
+                angle_snapping: Some(false),
+                sleep_seconds: Some(30),
+                ..Advanced::default()
+            },
+            polling_hz: Some(1000),
+            ..Self::default()
+        }
+    }
+
+    pub fn button_actions(&self) -> [Option<u8>; 6] {
+        let [left, right, wheel, dpi] = self.other_actions;
+        [
+            left,
+            right,
+            wheel,
+            dpi,
+            self.forward_action,
+            self.back_action,
+        ]
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        for (index, stage) in self.stages.iter().enumerate() {
+            if stage.dpi.is_some_and(|dpi| dpi_index(dpi).is_none()) {
+                return Err(format!(
+                    "Stage {}: use 50–10,000 DPI in steps of 50, or 10,100–12,000 in steps of 100.",
+                    index + 1
+                ));
+            }
+            if stage.enabled && stage.dpi.is_none() {
+                return Err(format!(
+                    "Stage {} is enabled but has no DPI value.",
+                    index + 1
+                ));
+            }
+        }
+        if self
+            .active_stage
+            .is_some_and(|stage| !(1..=8).contains(&stage))
+        {
+            return Err("Active stage must be 1–8 or unset.".into());
+        }
+        if self
+            .polling_hz
+            .is_some_and(|rate| ![125, 250, 500, 1000].contains(&rate))
+        {
+            return Err("Polling rate must be 125, 250, 500, or 1,000 Hz.".into());
+        }
+        let advanced = &self.advanced;
+        check_range(
+            advanced.hibernation_minutes,
+            1,
+            60,
+            1,
+            "Hibernation (minutes)",
+        )?;
+        check_range(advanced.sleep_seconds, 30, 1800, 30, "Sleep (seconds)")?;
+        check_range(advanced.debounce_ms, 4, 50, 2, "Debounce (ms)")?;
+        check_range(advanced.lift_off_mm, 1, 2, 1, "Lift-off distance (mm)")?;
+
+        let mut names = HashSet::new();
+        for entry in &self.macros {
+            entry.validate()?;
+            if !names.insert(entry.name.as_str()) {
+                return Err("Macro names must be unique.".into());
+            }
+        }
+        for (action, binding) in self.button_actions().into_iter().zip(&self.macro_bindings) {
+            if let Some(name) = binding {
+                if action != Some(0x11) || !names.contains(name.as_str()) {
+                    return Err("A button refers to an unavailable macro.".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn from_json(data: &[u8]) -> Result<Self, String> {
+        if data.len() > SIZE_LIMIT {
+            return Err("Profile is too large.".into());
+        }
+        // Prefer the current field if an older file contains both spellings.
+        let mut value: serde_json::Value =
+            serde_json::from_slice(data).map_err(|error| error.to_string())?;
+        if let Some(advanced) = value
+            .get_mut("advanced")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            if advanced.contains_key("hibernation_minutes") {
+                advanced.remove("sleep_minutes");
+            }
+        }
+        let file: ProfileFile = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        if file.format != FORMAT {
+            return Err("This is not a Tanto profile.".into());
+        }
+        file.profile.validate()?;
+        Ok(file.profile)
+    }
+
+    pub fn to_json(&self) -> Result<String, String> {
+        self.validate()?;
+        let data = serde_json::to_string_pretty(&ProfileFile {
+            format: FORMAT.into(),
+            profile: self.clone(),
+        })
+        .map_err(|error| error.to_string())?
+            + "\n";
+        if data.len() > SIZE_LIMIT {
+            return Err("Profile is too large.".into());
+        }
+        Ok(data)
+    }
+
+    pub fn load(path: &Path) -> Result<Self, String> {
+        if has_extension(path, "pro") {
+            Self::from_windows(&read_limited(path, WINDOWS_PROFILE_SIZE)?)
+        } else {
+            Self::from_json(&read_limited(path, SIZE_LIMIT)?)
+        }
+    }
+
+    /// Save a local profile atomically without overwriting Windows exports.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if !has_extension(path, "json") {
+            return Err("Save the local profile as .json; Windows exports are read-only.".into());
+        }
+        let data = self.to_json()?;
+        write_atomic(path, data.as_bytes()).map_err(|error| error.to_string())
+    }
+
+    pub fn from_windows(data: &[u8]) -> Result<Self, String> {
+        if data.len() != WINDOWS_PROFILE_SIZE {
+            return Err("Expected one 32,992-byte Windows v1.1 .pro export.".into());
+        }
+        let word = |offset| read_word(data, offset);
+        let mut profile = Self::default();
+        for (index, stage) in profile.stages.iter_mut().enumerate() {
+            let code = word(0x8c4 + 4 * index);
+            let enabled = word(0x904 + 4 * index);
+            if code > 220 || enabled > 1 {
+                return Err("The .pro file does not match the v1.1 DPI layout.".into());
+            }
+            stage.dpi = code.checked_sub(1).map(|index| dpi_at(index as usize));
+            stage.enabled = enabled == 1;
+        }
+        let active = word(0x934);
+        if active >= 8 {
+            return Err("The .pro file has an invalid active stage.".into());
+        }
+        profile.active_stage = Some(active as u8 + 1);
+        let actions = BUTTON_SLOTS.map(|slot| Some(data[0x9a1 + slot * 0x4f8]));
+        profile.other_actions.copy_from_slice(&actions[..4]);
+        profile.forward_action = actions[4];
+        profile.back_action = actions[5];
+        let (lod, ripple, angle) = (word(0x8b4), word(0x940), word(0x944));
+        if lod > 1 || ripple > 1 || angle > 1 {
+            return Err("The .pro file does not match the v1.1 advanced settings layout.".into());
+        }
+        profile.advanced = Advanced {
+            hibernation_minutes: scaled_word(word(0x92c), 1)?,
+            sleep_seconds: scaled_word(word(0x930), 30)?,
+            debounce_ms: scaled_word(word(0x958), 2)?,
+            lift_off_mm: Some(lod as u16 + 1),
+            ripple_control: Some(ripple == 1),
+            angle_snapping: Some(angle == 1),
+        };
+        for (index, slot) in BUTTON_SLOTS.into_iter().enumerate() {
+            if actions[index] != Some(0x11) {
+                continue;
+            }
+            let base = 0x9a0 + slot * 0x4f8;
+            let count = u16::from_le_bytes([data[base + 0x44], data[base + 0x45]]);
+            if count == 0 {
+                continue;
+            }
+            let events = windows_events(&data[base + 0x440..], count.into())?;
+            let fallback = format!("{} macro", crate::BUTTON_NAMES[index]);
+            let original = windows_name(&data[base + 0x10..base + 0x28], &fallback);
+            let mut name = original.clone();
+            let mut suffix = 2;
+            loop {
+                match profile.macros.iter().find(|entry| entry.name == name) {
+                    Some(entry) if entry.events == events => break,
+                    Some(_) => {
+                        name = format!("{original} ({suffix})");
+                        suffix += 1;
+                    }
+                    None => {
+                        profile.macros.push(Macro {
+                            name: name.clone(),
+                            events,
+                        });
+                        break;
+                    }
+                }
+            }
+            profile.macro_bindings[index] = Some(name);
+        }
+        profile.validate()?;
+        Ok(profile)
+    }
+}
+
+pub fn import_windows_macro(path: &Path) -> Result<Macro, String> {
+    let data = read_limited(path, WINDOWS_MACRO_SIZE)?;
+    if data.len() != WINDOWS_MACRO_SIZE {
+        return Err("Expected one 240-byte Windows v1.1 .macro export.".into());
+    }
+    let entry = Macro {
+        name: windows_name(
+            &data[..0x34],
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("Imported macro"),
+        ),
+        events: windows_events(&data[0x38..], read_word(&data, 0x34))?,
+    };
+    entry.validate()?;
+    Ok(entry)
+}
+
+pub(crate) fn dpi_index(dpi: u16) -> Option<usize> {
+    match dpi {
+        50..=10000 if dpi % 50 == 0 => Some(usize::from(dpi / 50 - 1)),
+        10100..=12000 if dpi % 100 == 0 => Some(usize::from(dpi / 100 + 99)),
+        _ => None,
+    }
+}
+
+fn dpi_at(index: usize) -> u16 {
+    if index < 200 {
+        (index as u16 + 1) * 50
+    } else {
+        (index as u16 - 99) * 100
+    }
+}
+
+fn check_range(
+    value: Option<u16>,
+    min: u16,
+    max: u16,
+    step: u16,
+    label: &str,
+) -> Result<(), String> {
+    if value.is_some_and(|value| !(min..=max).contains(&value) || (value - min) % step != 0) {
+        return Err(format!(
+            "{label} must be {min}–{max} in steps of {step}, or unset."
+        ));
+    }
+    Ok(())
+}
+
+fn read_word(data: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(
+        data[offset..offset + 4]
+            .try_into()
+            .expect("fixed record layout"),
+    )
+}
+
+fn scaled_word(word: u32, scale: u16) -> Result<Option<u16>, String> {
+    let value = u16::try_from(word)
+        .ok()
+        .and_then(|word| word.checked_mul(scale))
+        .ok_or("Windows profile setting is out of range.")?;
+    Ok((value != 0).then_some(value))
+}
+
+fn windows_name(bytes: &[u8], fallback: &str) -> String {
+    let end = bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(bytes.len());
+    std::str::from_utf8(&bytes[..end])
+        .ok()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(fallback)
+        .into()
+}
+
+fn windows_events(bytes: &[u8], count: u32) -> Result<Vec<MacroEvent>, String> {
+    if count > 46 || bytes.len() < count as usize * 4 {
+        return Err("Invalid Windows macro event count.".into());
+    }
+    bytes[..count as usize * 4]
+        .chunks_exact(4)
+        .map(|event| {
+            let pressed = match event[1] {
+                1 => true,
+                2 => false,
+                _ => return Err("Invalid Windows macro event type.".into()),
+            };
+            if event[0] == 0 {
+                return Err("Invalid Windows macro key code.".into());
+            }
+            Ok(MacroEvent {
+                code: event[0],
+                pressed,
+                delay_ms: u16::from_le_bytes([event[2], event[3]]),
+            })
+        })
+        .collect()
+}
+
+fn has_extension(path: &Path, extension: &str) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case(extension))
+}
+
+fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    if !path
+        .metadata()
+        .map_err(|error| error.to_string())?
+        .is_file()
+    {
+        return Err("Choose a regular file.".into());
+    }
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    if !file
+        .metadata()
+        .map_err(|error| error.to_string())?
+        .is_file()
+    {
+        return Err("Choose a regular file.".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > limit {
+        return Err("File is too large.".into());
+    }
+    Ok(bytes)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static NONCE: AtomicU64 = AtomicU64::new(0);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let (temporary, mut file) = loop {
+        let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+        let temporary = path.with_file_name(format!(".tanto-{}-{nonce}.tmp", std::process::id()));
+        match options.open(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+    let result = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = result.and_then(|()| std::fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
+}

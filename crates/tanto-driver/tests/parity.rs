@@ -1,0 +1,113 @@
+use tanto_driver::profile::{DpiStage, Profile};
+use tanto_driver::protocol::{PreparedProfile, decode_wired_dpi_stage, polling_report};
+
+// Independent fixtures from the existing Python encoder and known wired layout.
+const MAIN: [&str; 4] = [
+    "04 38 01 00 01 7F 00 00 12 25 38 4B 70 A9 8D 00 00 00 00 00 00 00 01 00 02 FF 00 00 00 FF 00 00 00 FF 00 FF FF FF FF 00 FF 00 FF FF FF FF FF FF FF 01 11 D5",
+    "05 0F 01 00 03 A8 00 00 FF 01 04 01 AF",
+    "06 09 01 01 FE 00 00 00 00",
+    "08 3B 01 02 00 00 03 00 00 04 00 00 0D 00 00 3C 00 00 0D 00 00 01 00 00 01 00 00 3C 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 0A 00 00 09 00 00 00 B7",
+];
+const EDITED: [&str; 4] = [
+    "04 38 01 01 00 FF 00 00 12 25 38 4B 70 A9 8D 76 00 00 00 00 00 00 01 01 08 FF 00 00 00 FF 00 00 00 FF 00 FF FF FF FF 00 FF 00 FF FF FF FF FF FF FF 01 12 D2",
+    "05 0F 01 00 13 F8 00 00 FF 3C 19 02 5F",
+    "06 09 01 04 FB 00 00 00 00",
+    "08 3B 01 02 00 00 03 00 00 04 00 00 0D 00 00 3C 00 00 0D 00 00 04 00 00 17 00 00 3C 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 0A 00 00 09 00 00 00 D0",
+];
+
+fn report_string(report: &[u8]) -> String {
+    report
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn assert_reports(profile: &Profile, expected: [&str; 4]) {
+    let prepared = PreparedProfile::new(profile).unwrap();
+    for (report, expected) in prepared.reports().iter().zip(expected) {
+        assert_eq!(report_string(report.bytes()), expected);
+    }
+}
+
+#[test]
+fn matches_main_and_edited_wire_reports() {
+    assert_reports(&Profile::default(), MAIN);
+    let mut profile = Profile::main();
+    assert_reports(&profile, MAIN);
+
+    profile.stages[7] = DpiStage {
+        dpi: Some(10100),
+        enabled: true,
+    };
+    profile.active_stage = Some(8);
+    profile.forward_action = Some(3);
+    profile.back_action = Some(0x44);
+    profile.polling_hz = Some(250);
+    profile.advanced.hibernation_minutes = Some(31);
+    profile.advanced.sleep_seconds = Some(1800);
+    profile.advanced.debounce_ms = Some(50);
+    profile.advanced.angle_snapping = Some(true);
+    profile.advanced.ripple_control = Some(false);
+    assert_reports(&profile, EDITED);
+}
+
+#[test]
+fn every_polling_rate_and_stage_notification() {
+    for (rate, interval) in [(125, 8), (250, 4), (500, 2), (1000, 1)] {
+        assert_eq!(
+            polling_report(rate).unwrap().bytes(),
+            &[6, 9, 1, interval, !interval, 0, 0, 0, 0]
+        );
+    }
+    assert!(polling_report(0).is_err());
+    for stage in 1..=8 {
+        assert_eq!(
+            decode_wired_dpi_stage(&[3, 0x10, 0x10, stage, 0]),
+            Some(stage)
+        );
+    }
+    for invalid in [
+        &[][..],
+        &[3, 0x10, 0x10, 0, 0],
+        &[3, 0x10, 0x10, 9, 0],
+        &[3, 0x10, 0x10, 1, 1],
+    ] {
+        assert_eq!(decode_wired_dpi_stage(invalid), None);
+    }
+}
+
+#[test]
+fn rejects_local_only_and_invalid_values_before_any_transport() {
+    let mut profile = Profile::main();
+    profile.active_stage = Some(8);
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("enabled")
+    );
+
+    profile.active_stage = Some(2);
+    profile.forward_action = Some(0x11);
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("cannot be programmed")
+    );
+
+    profile.forward_action = None;
+    profile.advanced.lift_off_mm = Some(1);
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("local only")
+    );
+
+    profile.advanced.lift_off_mm = None;
+    profile.advanced.debounce_ms = Some(7);
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("Debounce")
+    );
+}
