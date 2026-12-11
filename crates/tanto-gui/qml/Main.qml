@@ -7,26 +7,29 @@ ApplicationWindow {
     id: window
     visible: true
     width: 1240
-    height: 850
+    height: 790
     minimumWidth: 990
     minimumHeight: 640
     title: "Fury Tanto T4"
 
-    color: "#0f1721"
-    palette.window: "#1a2634"
-    palette.windowText: "#e5eef7"
-    palette.base: "#131f2c"
-    palette.alternateBase: "#213042"
-    palette.text: "#e5eef7"
-    palette.button: "#25374a"
-    palette.buttonText: "#e5eef7"
-    palette.highlight: "#71e0cb"
-    palette.highlightedText: "#0e2527"
-    palette.mid: "#3d5063"
-    palette.midlight: "#a9bed1"
-    palette.placeholderText: "#9bb2c6"
-    palette.disabled.text: "#91a4b8"
-    palette.disabled.buttonText: "#91a4b8"
+    color: "#191c1d"
+    font.pixelSize: 14
+    palette.window: "#1e2223"
+    palette.windowText: "#edf0ef"
+    palette.base: "#171a1b"
+    palette.alternateBase: "#272d2d"
+    palette.text: "#edf0ef"
+    palette.button: "#272b2c"
+    palette.buttonText: "#edf0ef"
+    palette.highlight: "#9cebc3"
+    palette.highlightedText: "#14251d"
+    palette.mid: "#42494a"
+    palette.midlight: "#b3bdbc"
+    palette.placeholderText: "#aeb9b7"
+    palette.disabled.text: "#a1adab"
+    palette.disabled.buttonText: "#a1adab"
+    readonly property color buttonOutline: "#656e6d"
+    readonly property color selectionSurface: "#25332d"
     readonly property var controls: JSON.parse(editor.controls())
     readonly property var devices: JSON.parse(editor.devicesJson)
     readonly property var mainPreset: JSON.parse(editor.mainProfile())
@@ -45,17 +48,53 @@ ApplicationWindow {
     property string discardProfileUrl: ""
     property int macroIndex: -1
     property bool macroChanged: false
+    property var liveQueue: []
+    property int activeSliders: 0
     readonly property var buttonOrder: [0, 1, 2, 4, 5, 3]
     property int selectedButton: 0
     readonly property var selectedDevice: devices[devicePicker.currentIndex] ?? null
+    readonly property bool receiverWrite: selectedDevice?.receiver_write === true
     readonly property var batteryPercent: selectedDevice?.battery_percent ?? null
+    readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
+
+    onSelectedDeviceChanged: {
+        cancelLiveQueue()
+        Qt.callLater(window.watchSelectedDpiDevice)
+    }
+
+    function cancelLiveQueue() {
+        liveQueue = []
+        liveApplyTimer.stop()
+    }
+
+    function flushLiveQueue() {
+        if (!liveApply.checked || !liveQueue.length || editor.busy || activeSliders > 0
+                || liveApplyTimer.running || applyDialog.visible)
+            return
+        const report = liveQueue[0]
+        liveQueue = liveQueue.slice(1)
+        if (!editor.applyLive(devicePicker.currentIndex, serialise(), report))
+            cancelLiveQueue()
+    }
+
+    function sliderActivityChanged(active) {
+        activeSliders = Math.max(0, activeSliders + (active ? 1 : -1))
+        if (activeSliders === 0 && liveQueue.length)
+            liveApplyTimer.restart()
+    }
+
+    function watchSelectedDpiDevice() {
+        editor.watchDpiDevice(devicePicker.currentIndex)
+    }
 
     function pickButton(controlIndex) {
         selectedButton = controlIndex
-        buttonPanel.expanded = true
-        leftScroll.contentItem.contentY = 0
         const row = buttonRows.itemAt(buttonOrder.indexOf(controlIndex))
         if (row) {
+            const viewport = leftScroll.contentItem
+            const rowTop = row.mapToItem(viewport.contentItem, 0, 0).y
+            if (rowTop < viewport.contentY || rowTop + row.height > viewport.contentY + viewport.height)
+                viewport.contentY = Math.max(0, Math.min(rowTop, viewport.contentHeight - viewport.height))
             row.picker.forceActiveFocus()
             row.picker.popup.open()
         }
@@ -65,16 +104,25 @@ ApplicationWindow {
         return JSON.stringify(profile)
     }
 
-    function edit(transform) {
-        const updated = JSON.parse(serialise())
+    function edit(transform, report = 0) {
+        const before = serialise()
+        const updated = JSON.parse(before)
         transform(updated)
+        if (JSON.stringify(updated) === before)
+            return
         profile = updated
         dirty = true
+        if (report && liveApply.checked && selectedDevice?.writable === true) {
+            if (!liveQueue.includes(report))
+                liveQueue = liveQueue.concat(report)
+            liveApplyTimer.restart()
+        }
     }
 
     function loadLocal(data, name, changed) {
         if (data.length === 0)
             return false
+        cancelLiveQueue()
         profile = JSON.parse(data)
         profileName = name
         dirty = changed
@@ -92,6 +140,7 @@ ApplicationWindow {
     }
 
     function requestDiscard(action, url = "") {
+        cancelLiveQueue()
         if (dirty || macroChanged) {
             discardAction = action
             discardProfileUrl = url
@@ -122,8 +171,7 @@ ApplicationWindow {
             profileUrl = editor.profileKey(file)
     }
 
-    function editDpi(index, dpi) {
-        const enabled = dpi !== null
+    function editDpi(index, dpi, enabled) {
         const previous = profile.stages[index]
         if (previous.dpi === dpi && previous.enabled === enabled)
             return
@@ -133,11 +181,13 @@ ApplicationWindow {
                 enabled: enabled
             }
             const active = updated.active_stage ?? mainPreset.active_stage
-            if (!updated.stages[active - 1].enabled) {
+            if (updated.stages[active - 1].enabled) {
+                updated.active_stage = active
+            } else {
                 const first = updated.stages.findIndex(stage => stage.enabled)
                 updated.active_stage = first < 0 ? null : first + 1
             }
-        })
+        }, 0x04)
     }
 
     function actionCode(index) {
@@ -180,7 +230,7 @@ ApplicationWindow {
                 updated.back_action = code
             if (code !== 17)
                 updated.macro_bindings[index] = null
-        })
+        }, 0x08)
     }
 
     function selectMacro(index) {
@@ -205,6 +255,12 @@ ApplicationWindow {
 
     Editor {
         id: editor
+        onDevicesRefreshed: Qt.callLater(window.watchSelectedDpiDevice)
+        onWriteFailed: window.cancelLiveQueue()
+        onBusyChanged: {
+            if (!busy)
+                Qt.callLater(window.flushLiveQueue)
+        }
         Component.onCompleted: {
             refreshProfiles()
             refresh()
@@ -233,24 +289,233 @@ ApplicationWindow {
     }
 
     Timer {
+        id: liveApplyTimer
+        interval: 500
+        onTriggered: window.flushLiveQueue()
+    }
+
+    Timer {
         interval: 50
         repeat: true
         running: editor.busy
         onTriggered: editor.pollJob()
     }
 
-    header: Rectangle {
-        color: "#152231"
-        implicitHeight: 65
+    Timer {
+        interval: 50
+        repeat: true
+        running: editor.watchingDpi
+        onTriggered: editor.pollDpi()
+    }
 
-        Label {
-            x: 24
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Fury Tanto T4"
-            color: window.palette.windowText
-            font.pixelSize: 24
-            font.weight: Font.DemiBold
-            Accessible.role: Accessible.Heading
+    header: Rectangle {
+        color: window.palette.window
+        implicitHeight: 58
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 24
+            anchors.rightMargin: 20
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: window.title
+                font.pixelSize: 23
+                font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
+            }
+
+            WorkbenchButton {
+                id: profilePicker
+                objectName: "profilePicker"
+                Layout.preferredWidth: 152
+                text: window.profileName
+                Accessible.name: "Select local profile: " + text
+                enabled: !editor.busy
+                onClicked: profilesPopup.open()
+
+                contentItem: RowLayout {
+                    Label {
+                        Layout.fillWidth: true
+                        color: profilePicker.enabled ? window.palette.buttonText : window.palette.disabled.buttonText
+                        text: profilePicker.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        text: "▾"
+                        color: window.palette.midlight
+                    }
+                }
+
+                Popup {
+                    id: profilesPopup
+                    x: profilePicker.width - width
+                    y: profilePicker.height + 8
+                    width: 312
+                    padding: 12
+                    modal: true
+                    dim: false
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                    onOpened: {
+                        profilesList.currentIndex = Math.max(0, window.savedProfiles.findIndex(entry => entry.url === window.profileUrl))
+                        profilesList.forceActiveFocus()
+                    }
+
+                    background: Rectangle {
+                        color: window.palette.window
+                        border.color: window.buttonOutline
+                        radius: 7
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+
+                        Label {
+                            text: "Local profiles"
+                            font.weight: Font.DemiBold
+                            Accessible.role: Accessible.Heading
+                        }
+
+                        ListView {
+                            id: profilesList
+                            objectName: "profilesList"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(count, 7) * 34
+                            clip: true
+                            model: window.savedProfiles
+                            keyNavigationEnabled: true
+                            ScrollBar.vertical: ScrollBar {}
+                            Keys.onReturnPressed: currentItem?.choose()
+                            Keys.onSpacePressed: currentItem?.choose()
+
+                            delegate: RowLayout {
+                                id: profileRow
+                                required property var modelData
+                                width: ListView.view.width
+                                height: 34
+                                spacing: 2
+                                readonly property bool editing: window.profileUrl === modelData.url
+
+                                function choose() {
+                                    profilesPopup.close()
+                                    const url = modelData.url
+                                    if (!editing || (url === "" && (window.dirty || window.macroChanged)))
+                                        window.requestDiscard(url ? "select" : "reset", url)
+                                }
+
+                                ItemDelegate {
+                                    id: profileEntry
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.minimumWidth: 0
+                                    text: profileRow.modelData.name
+                                    highlighted: profileRow.editing
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: profileRow.modelData.location
+                                    ToolTip.delay: 450
+                                    onClicked: profileRow.choose()
+
+                                    contentItem: Label {
+                                        text: profileEntry.text
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 4
+                                        color: profileEntry.highlighted ? window.selectionSurface
+                                            : profileEntry.hovered ? window.palette.button : "transparent"
+                                        border.color: profileEntry.activeFocus
+                                            || (profileRow.ListView.isCurrentItem && profilesList.activeFocus)
+                                            ? window.palette.highlight : "transparent"
+                                    }
+                                }
+
+                                ToolButton {
+                                    objectName: "removeProfileButton"
+                                    visible: profileRow.modelData.url !== ""
+                                    Layout.preferredWidth: 34
+                                    Layout.fillHeight: true
+                                    icon.source: "../assets/trash.svg"
+                                    icon.width: 16
+                                    icon.height: 16
+                                    display: AbstractButton.IconOnly
+                                    Accessible.name: "Remove " + profileRow.modelData.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "Remove profile"
+                                    ToolTip.delay: 450
+                                    onClicked: {
+                                        removeProfileDialog.entry = profileRow.modelData
+                                        profilesPopup.close()
+                                        removeProfileDialog.open()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 26
+                color: window.palette.mid
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 8
+                Layout.preferredHeight: 8
+                radius: 4
+                color: window.selectedDevice?.writable ? window.palette.highlight : window.buttonOutline
+            }
+            WorkbenchCombo {
+                id: devicePicker
+                objectName: "devicePicker"
+                Layout.preferredWidth: 180
+                flat: true
+                Accessible.name: "Select device"
+                model: window.devices
+                textRole: "label"
+                displayText: {
+                    if (count === 0)
+                        return editor.busy ? "Checking devices…" : "No device selected"
+                    if (editor.isDemo())
+                        return "Demo USB"
+                    if (!window.selectedDevice?.writable)
+                        return currentText
+                    return window.receiverWrite ? "2.4 GHz receiver" : "Wired USB"
+                }
+                enabled: count > 0 && !editor.busy
+                ToolTip.visible: hovered && count > 0 && !popup.visible
+                ToolTip.delay: 450
+                ToolTip.text: currentText
+                popup.width: Math.max(width, 345)
+                popup.x: width - popup.width
+            }
+            Label {
+                visible: window.batteryPercent !== null
+                text: window.batteryPercent + "%"
+                color: window.palette.midlight
+                Accessible.name: "Battery charge: " + text
+            }
+            WorkbenchButton {
+                text: "↻"
+                Layout.preferredWidth: 36
+                font.pixelSize: 19
+                flat: true
+                Accessible.name: "Refresh devices"
+                ToolTip.visible: hovered
+                ToolTip.delay: 450
+                ToolTip.text: Accessible.name
+                enabled: !editor.busy
+                onClicked: {
+                    window.cancelLiveQueue()
+                    editor.refresh()
+                }
+            }
         }
 
         Rectangle {
@@ -262,16 +527,14 @@ ApplicationWindow {
     }
 
     RowLayout {
-        id: workbench
         anchors.fill: parent
-        anchors.margins: 16
-        enabled: !editor.busy
-        spacing: 14
+        enabled: !editor.busy || editor.liveWriting
+        spacing: 0
 
         ScrollView {
             id: leftScroll
-            Layout.preferredWidth: 268
-            Layout.minimumWidth: 230
+            Layout.preferredWidth: window.width * 0.352
+            Layout.minimumWidth: 310
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
@@ -279,12 +542,10 @@ ApplicationWindow {
 
             ColumnLayout {
                 width: leftScroll.availableWidth
-                spacing: 10
 
                 WorkbenchPanel {
-                    id: buttonPanel
-                    title: "Buttons"
-                    collapsible: true
+                    title: "Button assignments"
+                    separator: false
 
                     Repeater {
                         id: buttonRows
@@ -299,72 +560,81 @@ ApplicationWindow {
                             readonly property bool selected: window.selectedButton === controlIndex
                             property alias picker: actionPicker
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: 0
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                Layout.topMargin: 7
+                                Layout.bottomMargin: 7
+                                spacing: 9
 
                                 ToolButton {
                                     id: marker
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
+                                    Layout.preferredWidth: 25
+                                    Layout.preferredHeight: 25
                                     text: buttonRow.index + 1
-                                    Accessible.name: buttonRow.name
+                                    Accessible.name: "Edit " + buttonRow.name
                                     onClicked: window.pickButton(buttonRow.controlIndex)
 
                                     contentItem: Label {
                                         text: marker.text
-                                        color: buttonRow.selected ? "#0e2527" : window.palette.highlight
+                                        color: buttonRow.selected ? window.palette.highlightedText : window.palette.midlight
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
+                                        font.pixelSize: 12
                                         font.weight: Font.Bold
                                     }
                                     background: Rectangle {
                                         color: buttonRow.selected ? window.palette.highlight : window.palette.base
-                                        radius: 5
-                                        border.color: marker.hovered || marker.activeFocus ? window.palette.highlight : window.palette.mid
+                                        radius: width / 2
+                                        border.color: marker.hovered || marker.activeFocus || buttonRow.selected
+                                            ? window.palette.highlight : window.buttonOutline
+                                        border.width: marker.activeFocus ? 2 : 1
                                     }
                                 }
 
-                                ColumnLayout {
+                                Label {
                                     Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Label {
-                                        text: buttonRow.name
-                                        color: buttonRow.selected ? window.palette.highlight : window.palette.midlight
-                                        font.pixelSize: 12
-                                    }
-                                    ComboBox {
-                                        id: actionPicker
-                                        objectName: "buttonAssignment" + buttonRow.controlIndex
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 28
-                                        hoverEnabled: true
-                                        Accessible.name: buttonRow.name + " action"
-                                        Accessible.description: "Choose what this mouse button does."
-                                        ToolTip.visible: hovered && !popup.visible
-                                        ToolTip.delay: 450
-                                        ToolTip.text: Accessible.description
-                                        model: window.actionOptions(window.actionCode(buttonRow.controlIndex))
-                                        textRole: "label"
-                                        valueRole: "code"
-                                        currentIndex: indexOfValue(window.actionCode(buttonRow.controlIndex) ?? -1)
-                                        onPressedChanged: {
-                                            if (pressed)
-                                                window.selectedButton = buttonRow.controlIndex
-                                        }
-                                        onActivated: {
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 132
+                                    text: buttonRow.name
+                                    elide: Text.ElideRight
+                                    color: buttonRow.selected ? window.palette.highlight : window.palette.windowText
+                                }
+                                WorkbenchCombo {
+                                    id: actionPicker
+                                    objectName: "buttonAssignment" + buttonRow.controlIndex
+                                    readonly property int action: window.actionCode(buttonRow.controlIndex) ?? -1
+                                    readonly property var options: window.actionOptions(action)
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 86
+                                    Layout.preferredWidth: 127
+                                    Accessible.name: buttonRow.name + " action"
+                                    Accessible.description: "Choose what this mouse button does."
+                                    ToolTip.visible: hovered && !popup.visible
+                                    ToolTip.delay: 450
+                                    ToolTip.text: currentText
+                                    model: options
+                                    textRole: "label"
+                                    valueRole: "code"
+                                    currentIndex: options.findIndex(option => option.code === action)
+                                    popup.width: Math.max(width, 265)
+                                    onActiveFocusChanged: {
+                                        if (activeFocus)
                                             window.selectedButton = buttonRow.controlIndex
-                                            window.setAction(buttonRow.controlIndex, currentValue)
-                                        }
                                     }
+                                    onPressedChanged: {
+                                        if (pressed)
+                                            window.selectedButton = buttonRow.controlIndex
+                                    }
+                                    onActivated: window.setAction(buttonRow.controlIndex, currentValue)
                                 }
                             }
 
                             SettingChoice {
                                 visible: window.actionCode(buttonRow.controlIndex) === 17
+                                Layout.leftMargin: 34
+                                Layout.bottomMargin: 8
                                 label: "Macro"
                                 help: "Attach a saved sequence of key presses or clicks to this button in the profile."
                                 labelWidth: 45
@@ -374,184 +644,62 @@ ApplicationWindow {
                                         updated.macro_bindings[buttonRow.controlIndex] = choice ? updated.macros[choice - 1].name : null
                                     })
                             }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: window.palette.mid
+                            }
                         }
                     }
 
-                    Button {
+                    WorkbenchButton {
                         objectName: "openMacroManager"
                         text: "Macro manager…"
-                        Layout.fillWidth: true
+                        Layout.topMargin: 8
                         enabled: !editor.busy
-                        hoverEnabled: true
                         ToolTip.visible: hovered
                         ToolTip.delay: 450
                         ToolTip.text: "Create or edit sequences of key presses and clicks stored in your profile."
                         onClicked: macroManager.open()
                     }
                 }
-
-                WorkbenchPanel {
-                    title: "Profiles"
-
-                    ListView {
-                        id: profilesList
-                        objectName: "profilesList"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(count, 4) * 30
-                        clip: true
-                        model: window.savedProfiles
-                        ScrollBar.vertical: ScrollBar {}
-                        delegate: RowLayout {
-                            id: profileRow
-                            required property var modelData
-                            width: ListView.view.width
-                            height: 30
-                            spacing: 2
-
-                            ItemDelegate {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                Layout.minimumWidth: 0
-                                text: profileRow.modelData.name + (highlighted && (window.dirty || window.macroChanged) ? " · Unsaved" : "")
-                                highlighted: window.profileUrl === profileRow.modelData.url
-                                ToolTip.visible: hovered
-                                ToolTip.text: profileRow.modelData.location
-                                ToolTip.delay: 450
-                                onClicked: {
-                                    const url = profileRow.modelData.url
-                                    if (!highlighted || (url === "" && (window.dirty || window.macroChanged)))
-                                        window.requestDiscard(url ? "select" : "reset", url)
-                                }
-                            }
-                            ToolButton {
-                                objectName: "removeProfileButton"
-                                visible: profileRow.modelData.url !== ""
-                                Layout.preferredWidth: 28
-                                Layout.fillHeight: true
-                                icon.source: "../assets/trash.svg"
-                                icon.width: 16
-                                icon.height: 16
-                                display: AbstractButton.IconOnly
-                                Accessible.name: "Remove " + profileRow.modelData.name
-                                ToolTip.visible: hovered
-                                ToolTip.text: "Remove profile"
-                                ToolTip.delay: 450
-                                onClicked: {
-                                    removeProfileDialog.entry = profileRow.modelData
-                                    removeProfileDialog.open()
-                                }
-                            }
-                        }
-                    }
-                    Label {
-                        visible: window.profileUrl === null
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: "Editing " + window.profileName + (window.dirty || window.macroChanged ? " · Unsaved" : "")
-                    }
-                    Label {
-                        text: "Local profiles · not mouse readback"
-                        color: palette.midlight
-                        font.pixelSize: 12
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Button {
-                            text: "Open / import…"
-                            Layout.fillWidth: true
-                            enabled: !editor.busy
-                            onClicked: window.requestDiscard("open")
-                        }
-                        Button {
-                            text: "Add folder…"
-                            Layout.fillWidth: true
-                            enabled: !editor.busy
-                            onClicked: editor.chooseFile("folder")
-                        }
-                    }
-                }
-
-                WorkbenchPanel {
-                    title: "Device & battery"
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ComboBox {
-                            id: devicePicker
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 100
-                            Accessible.name: "Select device"
-                            model: window.devices
-                            textRole: "label"
-                            displayText: count > 0 ? currentText : (editor.busy ? "Checking devices…" : "No device selected")
-                            enabled: count > 0 && !editor.busy
-                            ToolTip.visible: hovered && count > 0
-                            ToolTip.text: currentText
-                        }
-                        Button {
-                            text: "Refresh"
-                            enabled: !editor.busy
-                            onClicked: editor.refresh()
-                        }
-                    }
-
-                    RowLayout {
-                        visible: window.selectedDevice !== null && !editor.isDemo()
-                        Layout.fillWidth: true
-
-                        ProgressBar {
-                            visible: window.batteryPercent !== null
-                            Layout.fillWidth: true
-                            from: 0
-                            to: 100
-                            value: window.batteryPercent ?? 0
-                            Accessible.name: "Battery charge"
-                        }
-                        Label {
-                            text: window.batteryPercent === null ? "Battery unavailable" : window.batteryPercent + "%"
-                            color: palette.midlight
-                            font.pixelSize: 12
-                        }
-                    }
-                }
             }
         }
 
         Rectangle {
+            Layout.preferredWidth: 1
+            Layout.fillHeight: true
+            color: window.palette.mid
+        }
+
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 204
-            color: "#131f2c"
-            border.color: window.palette.mid
-            radius: 13
+            Layout.minimumWidth: 195
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 9
-
-                MouseMap {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    buttonNames: window.controls.buttons
-                    buttonOrder: window.buttonOrder
-                    selectedButton: window.selectedButton
-                    accent: window.palette.highlight
-                    onPicked: buttonIndex => window.pickButton(buttonIndex)
-                }
-                Label {
-                    text: window.controls.buttons[window.selectedButton]
-                    Layout.alignment: Qt.AlignHCenter
-                    color: window.palette.highlight
-                    font.weight: Font.DemiBold
-                }
+            MouseMap {
+                anchors.centerIn: parent
+                width: Math.min(256, parent.width - 44)
+                height: Math.min(465, parent.height - 44)
+                buttonNames: window.controls.buttons
+                buttonOrder: window.buttonOrder
+                selectedButton: window.selectedButton
+                accent: window.palette.highlight
+                onPicked: buttonIndex => window.pickButton(buttonIndex)
             }
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.fillHeight: true
+            color: window.palette.mid
         }
 
         ScrollView {
             id: rightScroll
-            Layout.preferredWidth: 437
-            Layout.minimumWidth: 418
+            Layout.preferredWidth: window.width * 0.398
+            Layout.minimumWidth: 376
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
@@ -559,17 +707,24 @@ ApplicationWindow {
 
             ColumnLayout {
                 width: rightScroll.availableWidth
-                spacing: 10
+                spacing: 0
 
                 DpiPanel {
                     stages: window.profile.stages
                     activeStage: window.profile.active_stage
-                    onValueEdited: (index, dpi) => window.editDpi(index, dpi)
+                    liveStage: editor.liveDpiStage
+                    watchingDpi: editor.watchingDpi
+                    sliderHeight: Math.max(92, Math.min(224, rightScroll.height - 375))
+                    onSliderActivityChanged: active => window.sliderActivityChanged(active)
+                    onValueEdited: (index, dpi) => window.editDpi(index, dpi, dpi !== null)
+                    onStageToggled: (index, enabled) => {
+                        const dpi = stages[index].dpi ?? (enabled ? window.mainPreset.stages[index].dpi : null)
+                        window.editDpi(index, dpi, enabled)
+                    }
                 }
 
                 WorkbenchPanel {
                     title: "Polling rate"
-                    collapsible: true
                     ButtonGroup {
                         id: pollingChoices
                     }
@@ -579,12 +734,11 @@ ApplicationWindow {
                         Repeater {
                             model: [125, 250, 500, 1000]
 
-                            Button {
+                            WorkbenchButton {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 text: modelData + " Hz"
                                 checkable: true
-                                hoverEnabled: true
                                 checked: (window.profile.polling_hz ?? 1000) === modelData
                                 highlighted: checked
                                 Accessible.description: "Sets how often the mouse sends updates to your computer."
@@ -592,7 +746,7 @@ ApplicationWindow {
                                 ToolTip.delay: 450
                                 ToolTip.text: modelData + " updates per second. Higher rates can feel more responsive."
                                 ButtonGroup.group: pollingChoices
-                                onClicked: window.edit(updated => updated.polling_hz = modelData)
+                                onClicked: window.edit(updated => updated.polling_hz = modelData, 0x06)
                             }
                         }
                     }
@@ -601,6 +755,7 @@ ApplicationWindow {
                 WorkbenchPanel {
                     title: "Power management"
                     collapsible: true
+                    expanded: false
 
                     NumericSetting {
                         label: "Sleep (seconds)"
@@ -609,7 +764,8 @@ ApplicationWindow {
                         high: 1800
                         step: 30
                         number: window.profile.advanced.sleep_seconds
-                        onValueEdited: value => window.edit(updated => updated.advanced.sleep_seconds = value)
+                        onSliderActivityChanged: active => window.sliderActivityChanged(active)
+                        onValueEdited: value => window.edit(updated => updated.advanced.sleep_seconds = value, 0x05)
                     }
                     NumericSetting {
                         label: "Hibernation (min)"
@@ -618,7 +774,8 @@ ApplicationWindow {
                         high: 60
                         step: 1
                         number: window.profile.advanced.hibernation_minutes
-                        onValueEdited: value => window.edit(updated => updated.advanced.hibernation_minutes = value)
+                        onSliderActivityChanged: active => window.sliderActivityChanged(active)
+                        onValueEdited: value => window.edit(updated => updated.advanced.hibernation_minutes = value, 0x05)
                     }
                 }
 
@@ -634,7 +791,8 @@ ApplicationWindow {
                         high: 50
                         step: 2
                         number: window.profile.advanced.debounce_ms
-                        onValueEdited: value => window.edit(updated => updated.advanced.debounce_ms = value)
+                        onSliderActivityChanged: active => window.sliderActivityChanged(active)
+                        onValueEdited: value => window.edit(updated => updated.advanced.debounce_ms = value, 0x05)
                     }
                     Repeater {
                         model: [
@@ -658,7 +816,7 @@ ApplicationWindow {
                             selection: [null, false, true].indexOf(window.profile.advanced[modelData.key])
                             onChosen: choice => window.edit(updated => {
                                     updated.advanced[sensorRow.modelData.key] = [null, false, true][choice]
-                                })
+                                }, window.selectedDevice?.limited_write === true ? 0 : 0x04)
                         }
                     }
                     SettingChoice {
@@ -674,34 +832,130 @@ ApplicationWindow {
     }
 
     footer: ToolBar {
-        implicitHeight: footerLayout.implicitHeight + 18
+        leftPadding: 0
+        rightPadding: 0
+        topPadding: 0
+        bottomPadding: 0
 
-        RowLayout {
-            id: footerLayout
-            anchors.fill: parent
-            anchors.margins: 9
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            spacing: 12
+        background: Rectangle {
+            color: window.palette.window
+        }
 
-            Label {
+        contentItem: ColumnLayout {
+            spacing: 0
+
+            Rectangle {
                 Layout.fillWidth: true
-                text: editor.status
-                wrapMode: Text.Wrap
-                Accessible.ignored: text.length === 0
+                Layout.preferredHeight: 1
+                color: window.palette.mid
             }
-            Button {
-                text: "Save profile…"
-                enabled: !editor.busy && !window.macroChanged
-                onClicked: editor.chooseFile("save")
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.topMargin: 3
+                Layout.bottomMargin: 3
+                spacing: 4
+
+                WorkbenchButton {
+                    text: "Open / import…"
+                    flat: true
+                    enabled: !editor.busy
+                    onClicked: window.requestDiscard("open")
+                }
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 18
+                    color: window.palette.mid
+                }
+                WorkbenchButton {
+                    text: "Add folder…"
+                    flat: true
+                    enabled: !editor.busy
+                    onClicked: editor.chooseFile("folder")
+                }
+                Item {
+                    Layout.fillWidth: true
+                }
             }
-            Button {
-                text: editor.isDemo() ? "Simulate save…" : "Save to mouse…"
-                highlighted: true
-                enabled: !editor.busy && !window.macroChanged && window.selectedDevice?.writable === true
-                onClicked: {
-                    if (editor.prepare(devicePicker.currentIndex, window.serialise()))
-                        applyDialog.open()
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: window.palette.mid
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 24
+                Layout.rightMargin: 20
+                Layout.topMargin: 14
+                Layout.bottomMargin: 14
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 3
+
+                    Label {
+                        Layout.fillWidth: true
+                        color: window.dirty || window.macroChanged ? window.palette.highlight : window.palette.windowText
+                        font.weight: Font.DemiBold
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        text: "Editing " + window.profileName + " · Local profile"
+                            + (window.dirty || window.macroChanged ? " · Unsaved" : "")
+                    }
+                    Label {
+                        visible: text.length > 0
+                        Layout.fillWidth: true
+                        color: window.palette.midlight
+                        textFormat: Text.PlainText
+                        text: window.liveQueue.length > 0 && !editor.liveWriting
+                            ? "Waiting to apply changes…" : editor.status
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        visible: text.length > 0
+                        Layout.fillWidth: true
+                        color: window.palette.midlight
+                        text: window.deviceWriteHint
+                        wrapMode: Text.Wrap
+                    }
+                }
+                BusyIndicator {
+                    visible: running
+                    running: editor.liveWriting
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                }
+                CheckBox {
+                    id: liveApply
+                    objectName: "liveApply"
+                    text: "Live apply"
+                    checked: true
+                    enabled: window.selectedDevice?.writable === true
+                    Accessible.description: "Send each edited settings block automatically. Turn off to edit locally."
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 450
+                    ToolTip.text: Accessible.description
+                    onToggled: {
+                        if (!checked)
+                            window.cancelLiveQueue()
+                    }
+                }
+                WorkbenchButton {
+                    text: "Save profile…"
+                    enabled: !editor.busy && !window.macroChanged
+                    onClicked: editor.chooseFile("save")
+                }
+                WorkbenchButton {
+                    text: editor.isDemo() ? "Simulate save…" : "Save to mouse…"
+                    highlighted: true
+                    enabled: !editor.busy && !window.macroChanged && window.selectedDevice?.writable === true
+                    onClicked: {
+                        if (editor.prepare(devicePicker.currentIndex, window.serialise()))
+                            applyDialog.open()
+                    }
                 }
             }
         }
@@ -781,13 +1035,24 @@ ApplicationWindow {
     Dialog {
         id: applyDialog
         anchors.centerIn: parent
+        width: Math.min(window.width - 80, 460)
         title: editor.isDemo() ? "Simulate a profile write?" : "Write this profile to the mouse?"
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
 
-        Label {
-            text: editor.isDemo() ? "Validate all four reports without sending anything to a mouse." : "This replaces DPI, power, polling and button settings on " + devicePicker.currentText + ". Unset values use Main, not current mouse settings. A failed transfer can leave a partial update."
-            width: 410
+        contentItem: Label {
+            text: {
+                if (editor.isDemo())
+                    return "Validate all four reports without sending anything to a mouse."
+                const limited = window.selectedDevice?.limited_write === true
+                const settings = limited ? "DPI, polling and button settings" : "DPI, power, polling and button settings"
+                const scope = "This replaces " + settings + " on " + devicePicker.currentText + ", even if unchanged."
+                const note = limited
+                    ? "\n\nPower and debounce are not sent. The DPI report uses Main’s angle snapping and jitter settings."
+                    : ""
+                return scope + note + "\n\nUnset values use Main, not current mouse settings. A failed transfer can leave a partial update."
+            }
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
 
@@ -795,8 +1060,12 @@ ApplicationWindow {
             standardButton(Dialog.Ok).text = editor.isDemo() ? "Simulate" : "Write profile"
             standardButton(Dialog.Cancel).forceActiveFocus()
         }
-        onAccepted: editor.applyPrepared()
+        onAccepted: {
+            window.cancelLiveQueue()
+            editor.applyPrepared()
+        }
         onRejected: editor.cancelPrepared()
+        onClosed: Qt.callLater(window.flushLiveQueue)
     }
 
     Dialog {
@@ -898,6 +1167,65 @@ ApplicationWindow {
         }
     }
 
+    component WorkbenchButton: Button {
+        id: button
+        implicitHeight: 36
+        leftPadding: 13
+        rightPadding: 13
+        hoverEnabled: true
+
+        contentItem: Label {
+            color: !button.enabled ? window.palette.disabled.buttonText
+                : button.highlighted ? window.palette.highlightedText : window.palette.buttonText
+            text: button.text
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.weight: button.highlighted ? Font.DemiBold : Font.Normal
+        }
+        background: Rectangle {
+            radius: 5
+            color: button.highlighted && button.enabled
+                ? (button.down ? Qt.darker(window.palette.highlight, 1.13) : window.palette.highlight)
+                : button.down || button.hovered ? window.palette.alternateBase
+                : button.flat ? "transparent" : window.palette.button
+            border.color: button.activeFocus ? (button.highlighted ? window.palette.highlightedText : window.palette.highlight)
+                : button.highlighted && button.enabled || button.flat ? "transparent" : window.buttonOutline
+            border.width: button.activeFocus ? 2 : 1
+        }
+    }
+
+    component WorkbenchCombo: ComboBox {
+        id: combo
+        implicitHeight: 36
+        leftPadding: 10
+        rightPadding: 28
+        hoverEnabled: true
+
+        contentItem: Label {
+            text: combo.displayText
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            color: combo.enabled ? window.palette.buttonText : window.palette.disabled.buttonText
+        }
+        indicator: Label {
+            x: combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "▾"
+            color: window.palette.midlight
+        }
+        background: Rectangle {
+            radius: 5
+            color: combo.hovered || combo.down ? window.palette.alternateBase
+                : combo.flat ? "transparent" : window.palette.button
+            border.color: combo.activeFocus || combo.down ? window.palette.highlight
+                : combo.flat ? "transparent" : window.buttonOutline
+            border.width: combo.activeFocus ? 2 : 1
+        }
+    }
+
     component NumericSetting: RowLayout {
         id: setting
         required property string label
@@ -907,6 +1235,7 @@ ApplicationWindow {
         required property int step
         required property var number
         signal valueEdited(var value)
+        signal sliderActivityChanged(bool active)
         Layout.fillWidth: true
         spacing: 7
         ToolTip.visible: settingHover.hovered && !valueSlider.pressed
@@ -932,6 +1261,7 @@ ApplicationWindow {
             Accessible.name: setting.label + " slider"
             Accessible.description: setting.help
             onMoved: setting.valueEdited(value)
+            onPressedChanged: setting.sliderActivityChanged(pressed)
         }
         TextField {
             Layout.preferredWidth: 66
@@ -944,7 +1274,7 @@ ApplicationWindow {
             validator: RegularExpressionValidator {
                 regularExpression: /[0-9]{0,5}/
             }
-            onTextEdited: setting.valueEdited(text.length ? Number(text) : null)
+            onEditingFinished: setting.valueEdited(text.length ? Number(text) : null)
         }
     }
 
@@ -970,7 +1300,7 @@ ApplicationWindow {
             text: setting.label
             Layout.preferredWidth: setting.labelWidth
         }
-        ComboBox {
+        WorkbenchCombo {
             id: choicePicker
             Layout.fillWidth: true
             Accessible.name: setting.label

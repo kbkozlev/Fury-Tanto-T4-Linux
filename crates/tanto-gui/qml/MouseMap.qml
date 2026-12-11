@@ -25,6 +25,7 @@ Item {
             y: 88
         },
         {
+            // The sixth assignment is the DPI button on the right of the mouse.
             x: 329,
             y: 212
         },
@@ -58,8 +59,8 @@ Item {
                 objectName: "mouseHotspot" + index
                 x: diagram.width * (modelData.x - map.viewBox.x) / map.viewBox.width - width / 2
                 y: diagram.height * (modelData.y - map.viewBox.y) / map.viewBox.height - height / 2
-                width: 30
-                height: 30
+                width: 26
+                height: width
                 hoverEnabled: true
                 Accessible.name: map.buttonNames[index]
                 Accessible.description: "Edit this button assignment"
@@ -72,14 +73,14 @@ Item {
 
                 contentItem: Label {
                     text: hotspot.text
-                    color: hotspot.selected || hotspot.hovered ? "#0e2527" : "#e4f6fb"
-                    font.pixelSize: 13
+                    color: hotspot.selected || hotspot.hovered ? palette.highlightedText : palette.windowText
+                    font.pixelSize: 12
                     font.weight: Font.Bold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    color: hotspot.selected || hotspot.hovered ? map.accent : "#122331"
+                    color: hotspot.selected || hotspot.hovered ? map.accent : hotspot.palette.base
                     radius: width / 2
                     border.width: hotspot.activeFocus ? 2 : 1
                     border.color: map.accent

@@ -1,5 +1,6 @@
 use crate::protocol::{
-    PreparedProfile, Report, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, polling_report,
+    LIMITED_RECEIVER_FEATURE_LENGTHS, PreparedProfile, Report, WIRED_FEATURE_LENGTHS,
+    decode_wired_dpi_stage, decode_write_receipt, polling_report,
 };
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
@@ -15,11 +16,21 @@ use std::time::{Duration, Instant};
 
 const VENDOR_ID: u16 = 0x1d57;
 const WIRED_ID: u16 = 0x3005;
+const RECEIVER_ID: u16 = 0x3006;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UsbMode {
     Wired,
     Receiver,
+}
+
+impl UsbMode {
+    fn product_id(self) -> u16 {
+        match self {
+            Self::Wired => WIRED_ID,
+            Self::Receiver => RECEIVER_ID,
+        }
+    }
 }
 
 impl fmt::Display for UsbMode {
@@ -45,6 +56,7 @@ struct Target {
     usb: PathBuf,
     device_number: String,
     major_minor: String,
+    full_profile: bool,
 }
 
 impl UsbDevice {
@@ -52,21 +64,21 @@ impl UsbDevice {
         self.target.as_ref().map(|target| target.node.as_path())
     }
 
-    /// The matching wired configuration interface and report layout are present.
+    /// The matching USB configuration interface and report layout are present.
     /// Permissions and device identity are checked again on the opened file.
     pub fn supports_configuration(&self) -> bool {
-        self.mode == UsbMode::Wired && self.target.is_some()
+        self.target.is_some()
     }
 
-    fn wired_target(&self) -> io::Result<&Target> {
-        self.target
-            .as_ref()
-            .filter(|_| self.mode == UsbMode::Wired)
-            .ok_or_else(|| {
-                io::Error::other(
-                    "Select a wired Tanto T4 with matching configuration interface 02.",
-                )
-            })
+    /// The interface advertises all four configuration reports at their expected lengths.
+    pub fn supports_full_profile(&self) -> bool {
+        self.target.as_ref().is_some_and(|target| target.full_profile)
+    }
+
+    fn configuration_target(&self) -> io::Result<&Target> {
+        self.target.as_ref().ok_or_else(|| {
+            io::Error::other("Select a Tanto T4 with matching configuration interface 02.")
+        })
     }
 }
 
@@ -129,11 +141,11 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
         let Ok(lengths) = feature_lengths(&descriptor) else {
             continue;
         };
-        let expected: &[(u8, usize)] = match device.mode {
-            UsbMode::Wired => &WIRED_FEATURE_LENGTHS,
-            UsbMode::Receiver => &[(6, 9)],
-        };
-        if !matches_lengths(&lengths, expected) {
+        let full_profile = matches_lengths(&lengths, &WIRED_FEATURE_LENGTHS);
+        if !(full_profile
+            || device.mode == UsbMode::Receiver
+                && matches_lengths(&lengths, &LIMITED_RECEIVER_FEATURE_LENGTHS))
+        {
             continue;
         }
         let (Some(device_number), Some(major_minor)) = (attr(usb, "devnum"), attr(&path, "dev"))
@@ -149,6 +161,7 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
             hid,
             device_number,
             major_minor,
+            full_profile,
         });
     }
     for usb in ambiguous {
@@ -253,7 +266,15 @@ nix::ioctl_read!(descriptor_size, b'H', 0x01, libc::c_int);
 nix::ioctl_read!(raw_descriptor, b'H', 0x02, RawDescriptor);
 
 impl Target {
-    fn open(&self, write: bool) -> io::Result<File> {
+    fn feature_layout(&self) -> &'static [(u8, usize)] {
+        if self.full_profile {
+            &WIRED_FEATURE_LENGTHS
+        } else {
+            &LIMITED_RECEIVER_FEATURE_LENGTHS
+        }
+    }
+
+    fn open(&self, mode: UsbMode, write: bool) -> io::Result<File> {
         let stale = || {
             io::Error::other(
                 "The selected mouse changed or reconnected. Refresh and select it again.",
@@ -284,7 +305,7 @@ impl Target {
             raw_info(file.as_raw_fd(), &mut identity)?;
             descriptor_size(file.as_raw_fd(), &mut size)?;
         }
-        if (identity.bus, identity.vendor, identity.product) != (3, VENDOR_ID, WIRED_ID) {
+        if (identity.bus, identity.vendor, identity.product) != (3, VENDOR_ID, mode.product_id()) {
             return Err(stale());
         }
         if !(1..=4096).contains(&size) {
@@ -299,11 +320,11 @@ impl Target {
         if descriptor.size != size as u32
             || !matches_lengths(
                 &feature_lengths(&descriptor.bytes[..size as usize])?,
-                &WIRED_FEATURE_LENGTHS,
+                self.feature_layout(),
             )
         {
             return Err(io::Error::other(
-                "The opened hidraw interface does not have the wired Tanto report layout.",
+                "The opened hidraw interface does not have the expected Tanto report layout.",
             ));
         }
         Ok(file)
@@ -314,12 +335,20 @@ impl Target {
 pub struct ApplyError {
     pub accepted: usize,
     pub failed_report: Option<&'static str>,
+    pub sent_without_confirmation: bool,
     pub source: io::Error,
 }
 
 impl fmt::Display for ApplyError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(report) = self.failed_report {
+            if self.sent_without_confirmation {
+                return write!(
+                    out,
+                    "{report} sent, not confirmed after {} report(s) acknowledged: {}. No retry was attempted.",
+                    self.accepted, self.source
+                );
+            }
             write!(
                 out,
                 "{report} write failed after {} report(s) acknowledged: {}. Settings may be partially applied; no retry was attempted.",
@@ -328,7 +357,7 @@ impl fmt::Display for ApplyError {
         } else {
             write!(
                 out,
-                "Could not open the wired configuration interface; no reports sent: {}",
+                "Could not open the USB configuration interface; no reports sent: {}",
                 self.source
             )
         }
@@ -343,73 +372,106 @@ impl std::error::Error for ApplyError {
 
 /// Apply a validated profile in order. Never retry a write after an error.
 pub fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
-    write_reports(device, prepared.reports())
+    with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
+}
+
+fn with_profile_reports<T>(
+    device: &UsbDevice,
+    prepared: &PreparedProfile,
+    write: impl FnOnce(&[Report]) -> T,
+) -> T {
+    if device.supports_full_profile() {
+        write(prepared.reports())
+    } else {
+        write(&prepared.limited_receiver_reports())
+    }
 }
 
 /// Update only the polling rate without replacing the other settings blocks.
 pub fn set_polling(device: &UsbDevice, rate: u16) -> Result<(), String> {
     let report = polling_report(rate)?;
-    write_reports(device, &[report]).map_err(|error| error.to_string())
+    apply_reports(device, &[report]).map_err(|error| error.to_string())
 }
 
-fn write_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
+/// Apply one settings block and wait for its device receipt.
+pub fn apply_report(device: &UsbDevice, report: &Report) -> Result<(), ApplyError> {
+    apply_reports(device, std::slice::from_ref(report))
+}
+
+const REPORT_INTERVAL: Duration = Duration::from_millis(500);
+const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
     let before_write = |source| ApplyError {
         accepted: 0,
         failed_report: None,
+        sent_without_confirmation: false,
         source,
     };
-    let file = device
-        .wired_target()
-        .and_then(|target| target.open(true))
-        .map_err(before_write)?;
-    let file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
+    let target = device.configuration_target().map_err(before_write)?;
+    if reports.iter().any(|report| {
+        let bytes = report.bytes();
+        !target.feature_layout().contains(&(bytes[0], bytes.len()))
+    }) {
+        return Err(before_write(io::Error::other(
+            "The selected interface does not support one of the prepared settings reports.",
+        )));
+    }
+    let file = target.open(device.mode, true).map_err(before_write)?;
+    let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|(_, error)| before_write(error.into()))?;
     send_reports(reports, |report| {
-        let mut buffer = [0; 59];
-        let len = report.bytes().len();
-        buffer[..len].copy_from_slice(report.bytes());
-        let request = nix::request_code_readwrite!(b'H', 0x06, len);
-        // HIDIOCSFEATURE takes a writable buffer of exactly the encoded length.
-        let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
-        if result < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        if result as usize != len {
-            return Err(io::Error::new(
-                io::ErrorKind::WriteZero,
-                "Short HID Feature transfer",
-            ));
-        }
+        discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
+        set_feature(&file, report).map_err(ReportFailure::Transfer)?;
+        wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT)
+            .map_err(ReportFailure::Receipt)?;
+        // Keep the lock through the pause, including for a one-block live write.
+        std::thread::sleep(REPORT_INTERVAL);
         Ok(())
     })
 }
 
-fn send_reports(
-    reports: &[Report],
-    mut send: impl FnMut(&Report) -> io::Result<()>,
-) -> Result<(), ApplyError> {
-    for (accepted, report) in reports.iter().enumerate() {
-        send(report).map_err(|source| ApplyError {
-            accepted,
-            failed_report: Some(report.name()),
-            source,
-        })?;
+fn set_feature(file: &File, report: &Report) -> io::Result<()> {
+    let mut buffer = [0; 59];
+    let len = report.bytes().len();
+    buffer[..len].copy_from_slice(report.bytes());
+    let request = nix::request_code_readwrite!(b'H', 0x06, len);
+    // HIDIOCSFEATURE takes a writable buffer of exactly the encoded length.
+    let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if result as usize != len {
+        return Err(io::Error::new(
+            io::ErrorKind::WriteZero,
+            "Short HID Feature transfer",
+        ));
     }
     Ok(())
 }
 
-/// Listen for existing wired stage notifications without sending GET/SET_REPORT.
-pub fn watch_dpi(
-    device: &UsbDevice,
-    duration: Duration,
-    mut stage_changed: impl FnMut(u8),
-) -> io::Result<()> {
-    let mut file = device.wired_target()?.open(false)?;
+fn discard_queued_input(file: &mut File) -> io::Result<()> {
+    let mut buffer = [0; 64];
+    // A hidraw fd gets its own copy of input; this cannot consume GUI DPI events.
+    for _ in 0..64 {
+        match file.read(&mut buffer) {
+            Ok(0) => return Err(io::Error::other("Tanto USB device disconnected.")),
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::other("Could not clear previous Tanto input reports."))
+}
+
+fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Result<()> {
     let start = Instant::now();
+    let mut buffer = [0; 64];
     loop {
-        let remaining = duration.saturating_sub(start.elapsed());
+        let remaining = timeout.saturating_sub(start.elapsed());
         if remaining.is_zero() {
-            return Ok(());
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "No matching device receipt"));
         }
         let mut fds = [PollFd::new(file.as_fd(), PollFlags::POLLIN)];
         let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as u32;
@@ -421,16 +483,119 @@ pub fn watch_dpi(
         }
         let events = fds[0].revents().unwrap_or_else(PollFlags::empty);
         if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
-            return Err(io::Error::other("Wired mouse disconnected."));
+            return Err(io::Error::other("Tanto USB device disconnected."));
         }
-        let mut buffer = [0; 64];
         match file.read(&mut buffer) {
-            Ok(0) => return Err(io::Error::other("Wired mouse disconnected.")),
+            Ok(0) => return Err(io::Error::other("Tanto USB device disconnected.")),
             Ok(len) => {
-                if let Some(stage) = decode_wired_dpi_stage(&buffer[..len]) {
-                    stage_changed(stage);
+                if let Some((_, status)) =
+                    decode_write_receipt(&buffer[..len]).filter(|(id, _)| *id == report_id)
+                {
+                    if status == 0 {
+                        return Ok(());
+                    }
+                    return Err(io::Error::other(format!(
+                        "Device rejected the report (status {status:#04x})."
+                    )));
                 }
             }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+enum ReportFailure {
+    Transfer(io::Error),
+    Receipt(io::Error),
+}
+
+fn send_reports(
+    reports: &[Report],
+    mut send: impl FnMut(&Report) -> Result<(), ReportFailure>,
+) -> Result<(), ApplyError> {
+    for (accepted, report) in reports.iter().enumerate() {
+        send(report).map_err(|failure| ApplyError {
+            accepted,
+            failed_report: Some(report.name()),
+            sent_without_confirmation: matches!(failure, ReportFailure::Receipt(_)),
+            source: match failure {
+                ReportFailure::Transfer(error) | ReportFailure::Receipt(error) => error,
+            },
+        })?;
+    }
+    Ok(())
+}
+
+/// A separate nonblocking, read-only handle for passive DPI-stage notifications.
+pub struct DpiMonitor(File);
+
+impl DpiMonitor {
+    pub fn open(device: &UsbDevice) -> io::Result<Self> {
+        let file = device.configuration_target()?.open(device.mode, false)?;
+        Ok(Self(file))
+    }
+
+    fn read_stage(&mut self) -> io::Result<Option<u8>> {
+        let mut buffer = [0; 64];
+        let len = self.0.read(&mut buffer)?;
+        if len == 0 {
+            return Err(io::Error::other("Tanto USB device disconnected."));
+        }
+        // The wired event format is known. Recognize only those same bytes
+        // on the receiver, which also advertises the five-byte input report.
+        Ok(decode_wired_dpi_stage(&buffer[..len]))
+    }
+
+    /// Drain queued notifications without blocking. Unrelated input is ignored.
+    pub fn latest_stage(&mut self) -> io::Result<Option<u8>> {
+        let mut latest = None;
+        // Bound each pass so an active input stream cannot starve the GUI.
+        for _ in 0..64 {
+            match self.read_stage() {
+                Ok(Some(stage)) => latest = Some(stage),
+                Ok(None) => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(latest)
+    }
+}
+
+/// Listen for existing stage notifications without sending GET/SET_REPORT.
+pub fn watch_dpi(
+    device: &UsbDevice,
+    duration: Duration,
+    mut stage_changed: impl FnMut(u8),
+) -> io::Result<()> {
+    let mut monitor = DpiMonitor::open(device)?;
+    let start = Instant::now();
+    loop {
+        let remaining = duration.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Ok(());
+        }
+        let mut fds = [PollFd::new(monitor.0.as_fd(), PollFlags::POLLIN)];
+        let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as u32;
+        let timeout = PollTimeout::try_from(milliseconds).expect("bounded poll timeout");
+        match poll(&mut fds, timeout) {
+            Err(nix::errno::Errno::EINTR) | Ok(0) => continue,
+            Err(error) => return Err(error.into()),
+            Ok(_) => {}
+        }
+        let events = fds[0].revents().unwrap_or_else(PollFlags::empty);
+        if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
+            return Err(io::Error::other("Tanto USB device disconnected."));
+        }
+        match monitor.read_stage() {
+            Ok(Some(stage)) => stage_changed(stage),
+            Ok(None) => {}
             Err(error)
                 if matches!(
                     error.kind(),
@@ -465,12 +630,20 @@ mod tests {
         let dev = tree.0.join("dev");
         create_dir_all(&inventory).unwrap();
         create_dir_all(&class).unwrap();
-        let descriptor = [
-            0x75, 8, 0x85, 4, 0x95, 51, 0xb1, 0, 0x85, 5, 0x95, 12, 0xb1, 0, 0x85, 6, 0x95, 8,
-            0xb1, 0, 0x85, 8, 0x95, 58, 0xb1, 0,
+        let limited_descriptor = [
+            0x75, 8, 0x85, 4, 0x95, 51, 0xb1, 0, 0x85, 6, 0x95, 8, 0xb1, 0, 0x85, 8, 0x95, 58,
+            0xb1, 0,
         ];
+        let mut full_descriptor = limited_descriptor.to_vec();
+        full_descriptor.extend([0x85, 5, 0x95, 12, 0xb1, 0]);
+        let rate_only = [0x75, 8, 0x85, 6, 0x95, 8, 0xb1, 0];
 
-        for (port, product) in [("1-5", "3005"), ("1-6", "3006")] {
+        for (port, product, descriptor) in [
+            ("1-5", "3005", full_descriptor.as_slice()),
+            ("1-6", "3006", full_descriptor.as_slice()),
+            ("1-7", "3006", limited_descriptor.as_slice()),
+            ("1-8", "3006", rate_only.as_slice()),
+        ] {
             let usb = inventory.join(port);
             create_dir_all(&usb).unwrap();
             write(usb.join("idVendor"), "1d57").unwrap();
@@ -491,14 +664,92 @@ mod tests {
         }
 
         let devices = discover_at(&tree.0, &dev).unwrap();
-        assert_eq!(devices.len(), 2);
-        assert!(devices[0].supports_configuration());
+        assert_eq!(devices.len(), 4);
+        assert!(devices[0].supports_full_profile());
         assert_eq!(
             devices[0].configuration_node(),
             Some(dev.join("hidraw1-5-02").as_path())
         );
-        assert!(!devices[1].supports_configuration());
-        assert!(devices[1].wired_target().is_err());
+        assert_eq!(devices[1].mode, UsbMode::Receiver);
+        assert!(devices[1].supports_full_profile());
+        assert_eq!(
+            devices[1].configuration_node(),
+            Some(dev.join("hidraw1-6-02").as_path())
+        );
+        assert!(devices[2].supports_configuration());
+        assert!(!devices[2].supports_full_profile());
+        assert!(!devices[3].supports_configuration());
+        assert!(devices[3].configuration_target().is_err());
+
+        let mut profile = Profile::main();
+        profile.advanced.angle_snapping = Some(true);
+        profile.advanced.ripple_control = Some(false);
+        profile.advanced.sleep_seconds = Some(60);
+        profile.advanced.hibernation_minutes = Some(11);
+        profile.advanced.debounce_ms = Some(10);
+        let prepared = PreparedProfile::new(&profile).unwrap();
+        with_profile_reports(&devices[1], &prepared, |reports| {
+            assert_eq!(reports, prepared.reports());
+            assert_eq!(&reports[0].bytes()[3..5], &[1, 0]);
+            assert_eq!(
+                reports[1].bytes(),
+                &[5, 15, 1, 0, 3, 0xb8, 0, 0, 0xff, 2, 5, 0x01, 0xc1]
+            );
+        });
+        with_profile_reports(&devices[2], &prepared, |reports| {
+            assert_eq!(reports, &prepared.limited_receiver_reports());
+        });
+    }
+
+    #[test]
+    fn dpi_monitor_drains_events_without_blocking_or_guessing_a_stage() {
+        use std::os::fd::OwnedFd;
+        use std::os::unix::net::UnixDatagram;
+
+        let (reader, writer) = UnixDatagram::pair().unwrap();
+        reader.set_nonblocking(true).unwrap();
+        let mut monitor = DpiMonitor(File::from(OwnedFd::from(reader)));
+        assert_eq!(monitor.latest_stage().unwrap(), None);
+        for packet in [
+            [3, 0x10, 0x10, 2, 0],
+            [3, 0x10, 0x10, 4, 0],
+            [3, 0x10, 0x10, 8, 0],
+            [3, 0x10, 0x11, 6, 0],
+        ] {
+            writer.send(&packet).unwrap();
+        }
+        assert_eq!(monitor.latest_stage().unwrap(), Some(4));
+        assert_eq!(monitor.latest_stage().unwrap(), None);
+    }
+
+    #[test]
+    fn limited_receiver_plan_sends_only_supported_reports_with_main_sensor_flags() {
+        let main = PreparedProfile::new(&Profile::main()).unwrap();
+        let mut profile = Profile::main();
+        profile.stages[0].dpi = Some(850);
+        profile.advanced.angle_snapping = Some(true);
+        profile.advanced.ripple_control = Some(false);
+        profile.advanced.debounce_ms = Some(18);
+        profile.polling_hz = Some(500);
+        profile.forward_action = Some(3);
+
+        let prepared = PreparedProfile::new(&profile).unwrap();
+        let reports = prepared.limited_receiver_reports();
+        let mut transferred = Vec::new();
+        send_reports(&reports, |report| {
+            let bytes = report.bytes();
+            transferred.push((bytes[0], bytes.len()));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(transferred, LIMITED_RECEIVER_FEATURE_LENGTHS);
+
+        let dpi = reports[0].bytes();
+        assert_eq!(&dpi[3..5], &main.reports()[0].bytes()[3..5]);
+        assert_eq!(dpi[8], prepared.reports()[0].bytes()[8]);
+        let checksum: u16 = dpi[3..50].iter().map(|&byte| u16::from(byte)).sum();
+        assert_eq!(&dpi[50..], &checksum.to_be_bytes());
+        assert_eq!(reports[1..], prepared.reports()[2..]);
     }
 
     #[test]
@@ -522,7 +773,10 @@ mod tests {
         let error = send_reports(profile.reports(), |report| {
             seen.push(report.bytes()[0]);
             if report.bytes()[0] == 5 {
-                return Err(io::Error::other("simulated failure"));
+                return Err(ReportFailure::Receipt(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "No matching device receipt",
+                )));
             }
             Ok(())
         })
@@ -530,5 +784,30 @@ mod tests {
         assert_eq!(seen, [4, 5]);
         assert_eq!(error.accepted, 1);
         assert_eq!(error.failed_report, Some("Power"));
+        assert!(error.sent_without_confirmation);
+    }
+
+    #[test]
+    fn waits_for_a_fresh_matching_receipt_and_checks_status() {
+        use std::os::fd::OwnedFd;
+        use std::os::unix::net::UnixDatagram;
+
+        let (reader, writer) = UnixDatagram::pair().unwrap();
+        reader.set_nonblocking(true).unwrap();
+        let mut input = File::from(OwnedFd::from(reader));
+        writer.send(&[3, 0x10, 0x50, 0, 5]).unwrap();
+        discard_queued_input(&mut input).unwrap();
+        for packet in [[3, 0x10, 0x10, 4, 0], [3, 0x10, 0x50, 0, 4]] {
+            writer.send(&packet).unwrap();
+        }
+        let timeout = Duration::from_millis(50);
+        assert_eq!(
+            wait_for_receipt(&mut input, 5, timeout).unwrap_err().kind(),
+            io::ErrorKind::TimedOut,
+        );
+        writer.send(&[3, 0x10, 0x50, 2, 5]).unwrap();
+        assert!(wait_for_receipt(&mut input, 5, timeout).unwrap_err().to_string().contains("rejected"));
+        writer.send(&[3, 0x10, 0x50, 0, 5]).unwrap();
+        wait_for_receipt(&mut input, 5, timeout).unwrap();
     }
 }

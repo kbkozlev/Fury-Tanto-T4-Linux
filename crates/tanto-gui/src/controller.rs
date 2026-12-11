@@ -1,4 +1,4 @@
-use crate::backend::{Inventory, Target, discover};
+use crate::backend::{DpiMonitor, Inventory, Target, discover};
 use crate::files::{Picker, trash_profile};
 use crate::library::ProfileLibrary;
 use cxx_qt::CxxQtType;
@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{Macro, MacroEvent, Profile, import_windows_macro};
-use tanto_driver::protocol::PreparedProfile;
+use tanto_driver::protocol::{PreparedProfile, prepare_report};
 use tanto_driver::{ACTIONS, BUTTON_NAMES};
 
 #[cxx_qt::bridge]
@@ -28,6 +28,9 @@ mod ffi {
         #[qproperty(QString, devices_json)]
         #[qproperty(QString, profiles_json)]
         #[qproperty(bool, busy)]
+        #[qproperty(i32, live_dpi_stage)]
+        #[qproperty(bool, watching_dpi)]
+        #[qproperty(bool, live_writing)]
         type Editor = super::EditorRust;
 
         #[qinvokable]
@@ -38,12 +41,18 @@ mod ffi {
         fn is_demo(self: &Editor) -> bool;
         #[qinvokable]
         fn refresh(self: Pin<&mut Editor>);
+        #[qsignal]
+        fn devices_refreshed(self: Pin<&mut Editor>);
         #[qinvokable]
         fn refresh_profiles(self: Pin<&mut Editor>);
         #[qinvokable]
         fn profile_key(self: &Editor, url: &QUrl) -> QString;
         #[qinvokable]
         fn poll_job(self: Pin<&mut Editor>);
+        #[qinvokable]
+        fn watch_dpi_device(self: Pin<&mut Editor>, device_index: i32);
+        #[qinvokable]
+        fn poll_dpi(self: Pin<&mut Editor>);
         #[qinvokable]
         fn choose_file(self: Pin<&mut Editor>, kind: &QString);
         #[qsignal]
@@ -60,6 +69,10 @@ mod ffi {
         fn prepare(self: Pin<&mut Editor>, device_index: i32, data: &QString) -> bool;
         #[qinvokable]
         fn apply_prepared(self: Pin<&mut Editor>);
+        #[qinvokable]
+        fn apply_live(self: Pin<&mut Editor>, device_index: i32, data: &QString, report_id: i32) -> bool;
+        #[qsignal]
+        fn write_failed(self: Pin<&mut Editor>);
         #[qinvokable]
         fn cancel_prepared(self: Pin<&mut Editor>);
         #[qinvokable]
@@ -94,6 +107,10 @@ pub struct EditorRust {
     devices_json: QString,
     profiles_json: QString,
     busy: bool,
+    live_dpi_stage: i32,
+    watching_dpi: bool,
+    live_writing: bool,
+    dpi_monitor: Option<DpiMonitor>,
     demo: bool,
     targets: Vec<Option<Target>>,
     prepared: Option<(Target, PreparedProfile)>,
@@ -108,6 +125,10 @@ impl Default for EditorRust {
             devices_json: QString::from("[]"),
             profiles_json: QString::from("[]"),
             busy: false,
+            live_dpi_stage: 0,
+            watching_dpi: false,
+            live_writing: false,
+            dpi_monitor: None,
             demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
             targets: Vec::new(),
             prepared: None,
@@ -145,6 +166,36 @@ impl ffi::Editor {
         self.as_mut()
             .set_status(QString::from("Looking for Tanto T4 devices…"));
         self.start_job(move || JobResult::Devices(discover(demo)));
+    }
+
+    fn watch_dpi_device(self: Pin<&mut Self>, device_index: i32) {
+        let monitor = usize::try_from(device_index)
+            .ok()
+            .and_then(|index| self.rust().targets.get(index))
+            .and_then(Option::as_ref)
+            .and_then(Target::monitor_dpi);
+        self.set_dpi_monitor(monitor);
+    }
+
+    fn set_dpi_monitor(mut self: Pin<&mut Self>, monitor: Option<DpiMonitor>) {
+        let watching = monitor.is_some();
+        self.as_mut().rust_mut().dpi_monitor = monitor;
+        self.as_mut().set_live_dpi_stage(0);
+        self.set_watching_dpi(watching);
+    }
+
+    fn poll_dpi(mut self: Pin<&mut Self>) {
+        let result = self
+            .as_mut()
+            .rust_mut()
+            .dpi_monitor
+            .as_mut()
+            .map(DpiMonitor::latest_stage);
+        match result {
+            Some(Ok(Some(stage))) => self.set_live_dpi_stage(i32::from(stage)),
+            Some(Err(_)) => self.set_dpi_monitor(None),
+            Some(Ok(None)) | None => {}
+        }
     }
 
     fn refresh_profiles(self: Pin<&mut Self>) {
@@ -232,7 +283,7 @@ impl ffi::Editor {
         match result {
             Ok(JobResult::Devices(inventory)) => {
                 let status = if inventory.entries.is_empty() {
-                    "No Fury Tanto T4 detected. Connect by USB to configure it."
+                    "No Fury Tanto T4 detected. Connect the USB cable or plug in the 2.4 GHz receiver."
                 } else if self.rust().demo {
                     "Demo mode. No hardware access."
                 } else {
@@ -246,9 +297,13 @@ impl ffi::Editor {
                 self.as_mut().rust_mut().targets = inventory.targets;
                 self.as_mut()
                     .set_devices_json(QString::from(&json!(inventory.entries).to_string()));
+                self.as_mut().devices_refreshed();
                 self.as_mut().set_status(QString::from(&message));
             }
             Ok(JobResult::Write(result)) => {
+                if result.is_err() {
+                    self.as_mut().write_failed();
+                }
                 self.as_mut()
                     .set_status(QString::from(&result.unwrap_or_else(|error| error)));
             }
@@ -281,11 +336,16 @@ impl ffi::Editor {
             Ok(JobResult::File(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
             Ok(JobResult::Trash(path, Ok(()))) => self.as_mut().finish_removal(&path, true),
             Ok(JobResult::Trash(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
-            Err(_) => self
-                .as_mut()
-                .set_status(QString::from("Operation ended unexpectedly.")),
+            Err(_) => {
+                if self.rust().live_writing {
+                    self.as_mut().write_failed();
+                }
+                self.as_mut()
+                    .set_status(QString::from("Operation ended unexpectedly."));
+            }
         }
-        self.set_busy(false);
+        self.as_mut().set_busy(false);
+        self.set_live_writing(false);
     }
 
     fn load_profile(self: Pin<&mut Self>, url: &QUrl) -> QString {
@@ -385,11 +445,7 @@ impl ffi::Editor {
         if self.rust().busy {
             return false;
         }
-        let target = usize::try_from(device_index)
-            .ok()
-            .and_then(|index| self.rust().targets.get(index))
-            .and_then(Clone::clone)
-            .ok_or("Select a wired configuration interface.".to_owned());
+        let target = self.write_target(device_index);
         let result = target.and_then(|target| {
             let prepared = PreparedProfile::new(&decode(data)?)?;
             Ok((target, prepared))
@@ -407,11 +463,69 @@ impl ffi::Editor {
         }
     }
 
+    fn write_target(&self, device_index: i32) -> Result<Target, String> {
+        usize::try_from(device_index)
+            .ok()
+            .and_then(|index| self.rust().targets.get(index))
+            .and_then(Clone::clone)
+            .ok_or_else(|| "Select a matching USB configuration interface.".to_owned())
+    }
+
+    fn apply_live(
+        mut self: Pin<&mut Self>,
+        device_index: i32,
+        data: &QString,
+        report_id: i32,
+    ) -> bool {
+        if self.rust().busy || self.rust().prepared.is_some() {
+            return false;
+        }
+        let result = self.write_target(device_index).and_then(|target| {
+            let report_id = u8::try_from(report_id).map_err(|_| "Unknown mouse settings block.")?;
+            let mut profile = decode(data)?;
+            if target.limited_write() {
+                match report_id {
+                    0x04 => {
+                        profile.advanced.angle_snapping = None;
+                        profile.advanced.ripple_control = None;
+                    }
+                    0x05 => return Err("Power and debounce require wired USB on this receiver.".into()),
+                    _ => {}
+                }
+            }
+            let report = prepare_report(&profile, report_id)?;
+            Ok((target, report))
+        });
+        match result {
+            Ok((target, report)) => {
+                if report_id == 0x04 {
+                    self.as_mut().set_live_dpi_stage(0);
+                }
+                self.as_mut()
+                    .set_status(QString::from(&format!("Applying {}…", report.name())));
+                self.as_mut().set_live_writing(true);
+                self.as_mut()
+                    .start_job(move || JobResult::Write(target.write_report(&report)));
+                if self.rust().busy {
+                    true
+                } else {
+                    self.set_live_writing(false);
+                    false
+                }
+            }
+            Err(error) => {
+                self.set_status(QString::from(&error));
+                false
+            }
+        }
+    }
+
     fn apply_prepared(mut self: Pin<&mut Self>) {
         if self.rust().busy {
             return;
         }
         if let Some((target, profile)) = self.as_mut().rust_mut().prepared.take() {
+            self.as_mut().set_live_dpi_stage(0);
             self.as_mut().set_status(QString::from("Applying profile…"));
             self.start_job(move || JobResult::Write(target.write(&profile)));
         }

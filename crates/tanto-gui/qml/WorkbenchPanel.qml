@@ -7,19 +7,29 @@ Control {
     required property string title
     property bool collapsible: false
     property bool expanded: true
+    property bool separator: true
     default property alias panelContent: body.data
 
     Layout.fillWidth: true
-    padding: 11
+    padding: 20
+    topPadding: collapsible && !expanded ? 11 : 15
+    bottomPadding: topPadding
 
-    background: Rectangle {
-        color: panel.palette.window
-        border.color: panel.palette.mid
-        radius: 11
+    background: Item {
+        Rectangle {
+            visible: panel.separator
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: panel.leftPadding
+            anchors.rightMargin: panel.rightPadding
+            height: 1
+            color: panel.palette.mid
+        }
     }
 
     contentItem: ColumnLayout {
-        spacing: 9
+        spacing: 10
 
         Button {
             id: disclosure
@@ -29,20 +39,25 @@ Control {
             Accessible.description: panel.expanded ? "Collapse section" : "Expand section"
             flat: true
             leftPadding: 0
-            rightPadding: 4
+            rightPadding: 3
             topPadding: 4
             bottomPadding: 4
+            hoverEnabled: true
             onClicked: panel.expanded = !panel.expanded
 
+            background: Rectangle {
+                radius: 4
+                color: disclosure.hovered ? panel.palette.button : "transparent"
+                border.color: disclosure.activeFocus ? panel.palette.highlight : "transparent"
+            }
             contentItem: RowLayout {
                 SectionLabel {
                     text: panel.title
                     Layout.fillWidth: true
                 }
                 Label {
-                    text: panel.expanded ? "−" : "+"
-                    color: disclosure.palette.highlight
-                    font.pixelSize: 17
+                    text: panel.expanded ? "▴" : "▾"
+                    color: panel.palette.midlight
                 }
             }
         }
@@ -52,23 +67,16 @@ Control {
             text: panel.title
         }
 
-        Rectangle {
-            visible: panel.expanded
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: panel.palette.mid
-        }
-
         ColumnLayout {
             id: body
             visible: panel.expanded
             Layout.fillWidth: true
-            spacing: 7
+            spacing: 8
         }
     }
 
     component SectionLabel: Label {
-        font.pixelSize: 15
+        font.pixelSize: 18
         font.weight: Font.DemiBold
         Accessible.role: Accessible.Heading
     }

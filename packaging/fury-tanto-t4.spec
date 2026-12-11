@@ -22,9 +22,9 @@ Requires:       systemd-udev
 
 %description
 Qt 6 workbench and command-line utility for profiles, DPI, polling, button
-assignments, and power settings on the Fury Tanto T4 Wireless. Device writes
-require a wired USB connection. The wireless receiver and Bluetooth are
-discovery-only.
+assignments, and power settings on the Fury Tanto T4 Wireless. Full profile
+writes are available over wired USB and 2.4 GHz receivers with the matching
+report layout. Bluetooth is discovery-only.
 
 %prep
 %autosetup -n Fury-Tanto-T4-Linux-%{version}

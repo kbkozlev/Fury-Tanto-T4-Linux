@@ -8,8 +8,15 @@ WorkbenchPanel {
     collapsible: true
     required property var stages
     required property var activeStage
+    required property int liveStage
+    required property bool watchingDpi
+    property int sliderHeight: 180
+    readonly property color editAccent: "#5baa84"
+    readonly property color editSurface: "#253b30"
     readonly property string dpiHelp: "Higher DPI moves the pointer farther for the same mouse movement."
     signal valueEdited(int stageIndex, var dpi)
+    signal stageToggled(int stageIndex, bool enabled)
+    signal sliderActivityChanged(bool active)
 
     // The device uses 50-DPI steps up to 10,000 and 100-DPI steps thereafter.
     function stepForDpi(dpi) {
@@ -22,14 +29,26 @@ WorkbenchPanel {
         return step <= 200 ? step * 50 : (step - 100) * 100
     }
 
-    Label {
-        text: "50 – 12,000 DPI"
-        color: palette.midlight
+    RowLayout {
+        Layout.fillWidth: true
+
+        Label {
+            Layout.fillWidth: true
+            text: "50 – 12,000 DPI"
+            color: palette.midlight
+            font.pixelSize: 12
+        }
+        Label {
+            visible: panel.watchingDpi
+            text: panel.liveStage > 0 ? "Mouse stage " + panel.liveStage : "Press the DPI button to detect stage"
+            color: panel.liveStage > 0 ? palette.highlight : palette.midlight
+            font.pixelSize: 12
+        }
     }
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 4
+        spacing: 5
 
         Repeater {
             model: panel.stages.length
@@ -39,30 +58,60 @@ WorkbenchPanel {
                 required property int index
                 readonly property var stage: panel.stages[index]
                 readonly property int stageNumber: index + 1
-                readonly property bool active: panel.activeStage === stageNumber
+                readonly property bool profileActive: panel.activeStage === stageNumber
+                readonly property bool live: panel.liveStage === stageNumber
                 Layout.fillWidth: true
-                Layout.minimumWidth: 42
-                spacing: 4
-                ToolTip.visible: dpiHover.hovered && !slider.pressed
-                ToolTip.delay: 450
-                ToolTip.text: panel.dpiHelp
-
-                HoverHandler {
-                    id: dpiHover
-                }
-
-                Label {
-                    text: column.stageNumber
-                    color: column.active ? palette.highlight : palette.midlight
-                    font.weight: column.active ? Font.Bold : Font.Normal
+                Layout.minimumWidth: 40
+                spacing: 7
+                CheckBox {
+                    id: stageToggle
+                    objectName: "dpiEnabled" + column.stageNumber
                     Layout.alignment: Qt.AlignHCenter
+                    implicitHeight: 24
+                    padding: 3
+                    spacing: 5
+                    text: column.stageNumber
+                    checked: column.stage.enabled
+                    palette.windowText: column.live ? panel.palette.highlight : panel.palette.midlight
+                    font.bold: column.live
+                    hoverEnabled: true
+                    Accessible.name: "Enable DPI stage " + column.stageNumber
+                    Accessible.description: (column.profileActive ? "Startup stage in the local profile. " : "")
+                        + "Include this stage when cycling DPI. Its value is kept when disabled."
+                    ToolTip.visible: hovered && !pressed
+                    ToolTip.delay: 450
+                    ToolTip.text: Accessible.description
+                    onToggled: panel.stageToggled(column.index, checked)
+
+                    indicator: Rectangle {
+                        x: stageToggle.leftPadding
+                        y: (stageToggle.height - height) / 2
+                        implicitWidth: 17
+                        implicitHeight: 17
+                        radius: 3
+                        color: stageToggle.checked ? panel.palette.alternateBase : panel.palette.base
+                        border.color: stageToggle.activeFocus || stageToggle.hovered
+                            ? panel.editAccent : panel.palette.midlight
+                        border.width: stageToggle.activeFocus ? 2 : 1
+
+                        Label {
+                            anchors.centerIn: parent
+                            visible: stageToggle.checked
+                            text: "✓"
+                            color: panel.palette.highlight
+                            font.pixelSize: 13
+                            Accessible.ignored: true
+                        }
+                    }
                 }
 
                 Slider {
                     id: slider
                     objectName: "dpiSlider" + column.stageNumber
                     orientation: Qt.Vertical
-                    Layout.preferredHeight: 132
+                    implicitWidth: 32
+                    padding: 0
+                    Layout.preferredHeight: panel.sliderHeight
                     Layout.alignment: Qt.AlignHCenter
                     Accessible.name: "Stage " + column.stageNumber + " DPI"
                     Accessible.description: panel.dpiHelp
@@ -72,33 +121,81 @@ WorkbenchPanel {
                     snapMode: Slider.SnapAlways
                     value: panel.stepForDpi(column.stage.dpi)
                     onMoved: panel.valueEdited(column.index, panel.dpiForStep(value))
-                    opacity: column.stage.enabled ? 1 : 0.48
+                    onPressedChanged: panel.sliderActivityChanged(pressed)
+                    enabled: column.stage.enabled
+                    opacity: enabled ? 1 : 0.48
+                    hoverEnabled: true
+                    ToolTip.visible: hovered && !pressed
+                    ToolTip.delay: 450
+                    ToolTip.text: panel.dpiHelp
+
+                    background: Rectangle {
+                        x: (slider.width - width) / 2
+                        y: slider.handle.height / 2
+                        width: 7
+                        height: slider.availableHeight - slider.handle.height
+                        radius: width / 2
+                        color: slider.palette.mid
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: parent.height * slider.position
+                            radius: width / 2
+                            color: slider.palette.highlight
+                        }
+                    }
+
+                    handle: Rectangle {
+                        x: (slider.width - width) / 2
+                        y: (1 - slider.position) * (slider.availableHeight - height)
+                        implicitWidth: 15
+                        implicitHeight: 15
+                        radius: width / 2
+                        color: slider.pressed ? panel.editAccent : column.live ? slider.palette.highlight : slider.palette.windowText
+                        border.color: slider.activeFocus ? panel.editAccent : slider.palette.base
+                        border.width: slider.activeFocus ? 2 : 1
+                    }
                 }
 
                 TextField {
+                    id: dpiField
                     objectName: "dpiValue" + column.stageNumber
                     Layout.fillWidth: true
-                    implicitWidth: 42
+                    implicitWidth: 40
+                    implicitHeight: 33
                     leftPadding: 1
                     rightPadding: 1
                     horizontalAlignment: TextInput.AlignHCenter
+                    verticalAlignment: TextInput.AlignVCenter
+                    font.family: "monospace"
                     font.pixelSize: 12
                     text: column.stage.dpi ?? ""
+                    enabled: column.stage.enabled
                     placeholderText: "—"
                     Accessible.name: "DPI value for stage " + column.stageNumber
-                    Accessible.description: panel.dpiHelp
+                    Accessible.description: column.live ? "Current stage reported by the mouse. " + panel.dpiHelp : panel.dpiHelp
                     inputMethodHints: Qt.ImhDigitsOnly
+                    background: Rectangle {
+                        radius: 4
+                        color: dpiField.activeFocus ? panel.editSurface : dpiField.palette.button
+                        border.color: column.live ? panel.palette.highlight
+                            : dpiField.activeFocus ? panel.editAccent : dpiField.palette.mid
+                        border.width: dpiField.activeFocus && !column.live ? 2 : 1
+
+                        Rectangle {
+                            visible: column.live && dpiField.activeFocus
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            radius: 2
+                            color: "transparent"
+                            border.color: panel.editAccent
+                        }
+                    }
                     validator: RegularExpressionValidator {
                         regularExpression: /[0-9]{0,5}/
                     }
-                    onTextEdited: {
-                        if (text.length)
-                            panel.valueEdited(column.index, Number(text))
-                    }
-                    onEditingFinished: {
-                        if (!text.length)
-                            panel.valueEdited(column.index, null)
-                    }
+                    onEditingFinished: panel.valueEdited(column.index, text.length ? Number(text) : null)
                 }
             }
         }

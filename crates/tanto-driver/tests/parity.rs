@@ -36,6 +36,12 @@ fn matches_main_and_edited_wire_reports() {
     let mut profile = Profile::main();
     assert_reports(&profile, MAIN);
 
+    let mut hibernation_only = profile.clone();
+    hibernation_only.advanced.hibernation_minutes = Some(1);
+    let mut expected = MAIN;
+    expected[1] = "05 0F 01 00 03 18 00 00 FF 01 04 01 1F";
+    assert_reports(&hibernation_only, expected);
+
     profile.stages[6] = DpiStage {
         dpi: Some(10100),
         enabled: true,
@@ -50,6 +56,28 @@ fn matches_main_and_edited_wire_reports() {
     profile.advanced.angle_snapping = Some(true);
     profile.advanced.ripple_control = Some(false);
     assert_reports(&profile, EDITED);
+}
+
+#[test]
+fn encodes_disabled_stages_without_removing_their_dpi() {
+    let mut profile = Profile::main();
+    profile.stages[1].enabled = false;
+    profile.active_stage = Some(1);
+    let prepared = PreparedProfile::new(&profile).unwrap();
+    let dpi = prepared.reports()[0].bytes();
+    assert_eq!(dpi[5], 0b0111_1101);
+    assert_eq!(dpi[9], 0x25); // Stage 2 retains its 1600 DPI code.
+    assert_eq!(dpi[24], 1);
+
+    for stage in &mut profile.stages {
+        stage.enabled = false;
+    }
+    profile.active_stage = None;
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("Enable at least one DPI stage")
+    );
 }
 
 #[test]

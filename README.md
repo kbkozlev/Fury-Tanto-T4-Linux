@@ -21,8 +21,8 @@ sudo dnf install ./fury-tanto-t4-1.0.0-1.fc45.x86_64.rpm
 sudo apt install ./fury-tanto-t4_1.0.0_amd64.deb
 ```
 
-Reconnect the mouse by cable after installation so udev applies the new
-access rule. Open **Fury Tanto T4** from the applications menu; do not run
+Reconnect the mouse or its 2.4 GHz receiver after installation so udev applies
+the new access rule. Open **Fury Tanto T4** from the applications menu; do not run
 the app with sudo. The packages also install `tantoctl`.
 
 ## Build and run
@@ -74,13 +74,21 @@ release source archive (named `Fury-Tanto-T4-Linux-1.0.0.tar.gz`) in
 
 ## Manage a mouse
 
-Button assignments, macros, and profiles are on the left. Click a numbered
-control on the mouse diagram to open its assignment menu. The right-hand
-panels hold DPI sliders, polling rate, power, and sensor controls.
+Button assignments and macros are on the left, and the profile selector is in
+the top bar. Click a numbered control on the mouse diagram to open its
+assignment menu. The right-hand panels hold DPI, polling rate, power, and sensor
+controls.
 
-- Edit seven DPI stages, polling, button assignments, sleep, hibernation,
-  debounce, jitter control and angle snapping. **Save profile** writes only a
-  local file. Selecting the built-in **Main** profile changes only the editor.
+- Use the checkbox above each DPI slider to include or skip that stage when
+  cycling DPI. Disabling a stage keeps its DPI value. If you disable the active
+  stage, the first enabled stage takes over. At least one configured stage must
+  be enabled to write a DPI configuration to the mouse.
+- Press the mouse's DPI button to see the last stage reported by the selected
+  USB device. The light green outline shows that stage; the darker green
+  outline shows the field being edited. A notification does not read the DPI
+  value or change the local profile's startup stage.
+- **Save profile** writes only a local file. Selecting the built-in **Main**
+  profile changes only the editor.
 - The **Profiles** list remembers files opened or saved in the app. Use
   **Add folder…** to list existing Tanto profiles at once without copying
   them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
@@ -96,11 +104,22 @@ panels hold DPI sliders, polling rate, power, and sensor controls.
   cannot be sent to the mouse.
   To apply an imported profile, clear the local-only settings or replace
   unsupported assignments.
-- **Save to mouse** requires a matching wired USB interface and an explicit
-  confirmation. It writes DPI, power, polling and buttons in that order. Unset
-  fields use the built-in Main write templates, not retained device values.
-  A failed transfer stops the operation and can leave a partial update.
-- The receiver and paired Bluetooth devices are shown for discovery only.
+- **Live apply** is on by default and sends only the edited settings block after a short pause.
+  Slider drags are grouped into a single write, and typed values are applied
+  when the field is committed. Loading an existing profile only changes the
+  editor. Turn off Live apply to edit without writing.
+- **Save to mouse** writes the complete displayed profile after confirmation,
+  even if nothing has changed. Wired USB and the **2.4 GHz receiver** use the same
+  report layouts for DPI (including angle snapping and jitter), power
+  (including debounce), polling and buttons. A receiver that does not
+  advertise the expected power report still writes DPI, polling and buttons,
+  using Main's sensor settings.
+- Each report replaces a complete block. Unset fields use the built-in Main
+  write templates, not retained device values. Writes wait for a matching
+  device receipt and pause 500 ms between blocks. A failed transfer or a
+  missing receipt stops the queue without a retry. A receipt is not a
+  settings readback.
+- Paired Bluetooth devices are shown for discovery only.
   Bluetooth battery is shown only when BlueZ supplies it for a connected mouse.
   BlueZ discovery uses `busctl` when available. There is no stored-settings
   readback in any mode.
@@ -115,7 +134,8 @@ tantoctl polling 500 --dry-run
 ```
 
 Use the configuration node printed by `tantoctl info` for an explicit hardware
-operation:
+operation. The profile preview shows the complete four-report layout; a
+limited receiver uses the subset described above:
 
 ```sh
 tantoctl watch-dpi --device /dev/hidrawN 30
@@ -123,17 +143,23 @@ tantoctl polling 500 --device /dev/hidrawN --apply
 tantoctl profile apply main.json --device /dev/hidrawN --apply
 ```
 
-The DPI watcher listens for a stage number, not a stored DPI value. If you
-built from source and cannot open the wired node, install the
+The DPI watcher listens for a stage number, not a stored DPI value. The event
+format was confirmed on wired USB; the receiver listener recognizes the same
+format if the receiver emits it. If you built from source and cannot open a
+configuration node, install the
 [udev rule](packaging/71-tanto-t4.rules) under `/etc/udev/rules.d/`, reload
-udev's rules, and reconnect the mouse. The rule grants the active seat
-access to USB `1d57:3005` interface `02` only. It does not grant access
-to the receiver or the other mouse interfaces.
+udev's rules, and reconnect the mouse or receiver. The rule grants the active
+seat access only to interface `02` of USB devices `1d57:3005` and `1d57:3006`.
 
 ## Verification
 
 The Rust reports were compared offline against the existing Python encoder.
 The protocol tests distinguish Feature Report acceptance from readback or a
 measured settings change. Earlier hardware evidence supports wired polling,
-wired button remapping and active-stage notifications. This Rust port does
-not add new physical hardware confirmation.
+wired button remapping and active-stage notifications. The
+[libratbag driver proposal](https://github.com/libratbag/libratbag/pull/1897)
+reports hardware testing of DPI, polling and button writes on wired and 2.4 GHz
+USB. The complete receiver write is based on the matching HID report sizes
+and Fury's Windows app using the same settings buffers for both modes.
+Power, debounce, and sensor changes over the receiver have not been verified
+on physical hardware in the Rust driver.

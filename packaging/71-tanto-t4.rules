@@ -1,7 +1,7 @@
-# Match the wired mouse on its USB device parent, then match interface 02
+# Match the wired mouse or receiver on its USB device parent, then match interface 02
 # on the separate USB interface parent. Do not grant access to pointer nodes.
 ACTION!="add|change", GOTO="tanto_t4_end"
 SUBSYSTEM!="hidraw", GOTO="tanto_t4_end"
-SUBSYSTEMS=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="3005", ENV{.TANTO_T4_WIRED}="1"
-ENV{.TANTO_T4_WIRED}=="1", SUBSYSTEMS=="usb", ATTRS{bInterfaceNumber}=="02", TAG+="uaccess"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="300[56]", ENV{.TANTO_T4_USB}="1"
+ENV{.TANTO_T4_USB}=="1", SUBSYSTEMS=="usb", ATTRS{bInterfaceNumber}=="02", TAG+="uaccess"
 LABEL="tanto_t4_end"
