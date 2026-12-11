@@ -1,5 +1,5 @@
 //! Pure packet encoding. None of these functions performs hardware I/O.
-use crate::profile::{BUTTON_SLOTS, Profile, dpi_index};
+use crate::profile::{BUTTON_SLOTS, DPI_STAGE_COUNT, Profile, dpi_index};
 use crate::templates::{ACTIONS, BUTTON_NAMES, DPI_CODES, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER};
 
 pub const WIRED_FEATURE_LENGTHS: [(u8, usize); 4] = [(4, 52), (5, 13), (6, 9), (8, 59)];
@@ -44,8 +44,9 @@ pub fn polling_report(rate: u16) -> Result<Report, String> {
 }
 
 pub fn decode_wired_dpi_stage(bytes: &[u8]) -> Option<u8> {
+    const LAST_STAGE: u8 = DPI_STAGE_COUNT as u8;
     match bytes {
-        [0x03, 0x10, 0x10, stage @ 1..=8, 0] => Some(*stage),
+        [0x03, 0x10, 0x10, stage @ 1..=LAST_STAGE, 0] => Some(*stage),
         _ => None,
     }
 }
@@ -64,6 +65,7 @@ impl PreparedProfile {
             );
         }
 
+        // Keep the 52-byte wire layout; the spare slot stays disabled and untouched.
         let mut dpi = MAIN_DPI;
         if profile.stages.iter().any(|stage| stage.dpi.is_some()) {
             dpi[5] = 0;

@@ -7,7 +7,8 @@ use tanto_driver::linux::{
 use tanto_driver::profile::Profile;
 use tanto_driver::protocol::{PreparedProfile, polling_report};
 
-const USAGE: &str = "tantoctl info
+const USAGE: &str = "tantoctl --version
+tantoctl info
 tantoctl profile main [FILE.json]
 tantoctl profile import FILE.pro FILE.json
 tantoctl profile preview FILE.json
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
 fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
     match args {
         [] | ["-h" | "--help"] => println!("{USAGE}"),
+        ["-V" | "--version"] => println!("tantoctl {}", env!("CARGO_PKG_VERSION")),
         ["info"] => info(),
         ["profile", "main"] => print!("{}", Profile::main().to_json()?),
         ["profile", "main", path] => Profile::main().save(Path::new(path))?,

@@ -1,0 +1,65 @@
+Name:           fury-tanto-t4
+Version:        1.0.0
+Release:        1%{?dist}
+Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
+License:        MIT
+URL:            https://github.com/kbkozlev/Fury-Tanto-T4-Linux
+Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/Fury-Tanto-T4-Linux-%{version}.tar.gz
+
+BuildRequires:  cargo >= 1.85
+BuildRequires:  rust >= 1.85
+BuildRequires:  gcc-c++
+BuildRequires:  qt6-qtbase-devel >= 6.5
+BuildRequires:  qt6-qtdeclarative-devel >= 6.5
+BuildRequires:  qt6-qtsvg
+BuildRequires:  desktop-file-utils
+Requires:       qt6-qtdeclarative
+Requires:       qt6-qtsvg
+Recommends:     qt6-qtwayland
+Requires:       glib2
+Requires:       kdialog
+Requires:       systemd-udev
+
+%description
+Qt 6 workbench and command-line utility for profiles, DPI, polling, button
+assignments, and power settings on the Fury Tanto T4 Wireless. Device writes
+require a wired USB connection. The wireless receiver and Bluetooth are
+discovery-only.
+
+%prep
+%autosetup -n Fury-Tanto-T4-Linux-%{version}
+
+%build
+export QMAKE=%{_bindir}/qmake6
+cargo build --locked --release --workspace
+
+%install
+packaging/install-files.sh target/release %{buildroot}
+
+%check
+export QMAKE=%{_bindir}/qmake6
+cargo test --locked --workspace
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software XDG_DATA_HOME="$PWD/target/smoke-data" \
+    %{buildroot}%{_bindir}/tanto-gui --smoke-test
+
+%posttrans
+udevadm control --reload-rules >/dev/null 2>&1 || :
+
+%postun
+if [ "$1" -eq 0 ]; then
+    udevadm control --reload-rules >/dev/null 2>&1 || :
+fi
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/tanto-gui
+%{_bindir}/tantoctl
+%{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.kbkozlev.FuryTantoT4.svg
+%{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
+
+%changelog
+* Fri Dec 11 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.0.0-1
+- First packaged release.

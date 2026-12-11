@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Fury Tanto T4
+Comment=Configure the Fury Tanto T4 mouse
+Exec=tanto-gui
+Icon=io.github.kbkozlev.FuryTantoT4
+Terminal=false
+Categories=Settings;HardwareSettings;

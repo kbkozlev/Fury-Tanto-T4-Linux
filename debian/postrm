@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    remove|purge)
+        if command -v udevadm >/dev/null; then
+            udevadm control --reload-rules >/dev/null 2>&1 || :
+        fi
+        ;;
+esac
+
+#DEBHELPER#

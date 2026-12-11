@@ -9,7 +9,7 @@ const MAIN: [&str; 4] = [
     "08 3B 01 02 00 00 03 00 00 04 00 00 0D 00 00 3C 00 00 0D 00 00 01 00 00 01 00 00 3C 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 0A 00 00 09 00 00 00 B7",
 ];
 const EDITED: [&str; 4] = [
-    "04 38 01 01 00 FF 00 00 12 25 38 4B 70 A9 8D 76 00 00 00 00 00 00 01 01 08 FF 00 00 00 FF 00 00 00 FF 00 FF FF FF FF 00 FF 00 FF FF FF FF FF FF FF 01 12 D2",
+    "04 38 01 01 00 7F 00 00 12 25 38 4B 70 A9 76 00 00 00 00 00 00 00 01 00 07 FF 00 00 00 FF 00 00 00 FF 00 FF FF FF FF 00 FF 00 FF FF FF FF FF FF FF 01 11 C3",
     "05 0F 01 00 13 F8 00 00 FF 3C 19 02 5F",
     "06 09 01 04 FB 00 00 00 00",
     "08 3B 01 02 00 00 03 00 00 04 00 00 0D 00 00 3C 00 00 0D 00 00 04 00 00 17 00 00 3C 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 0A 00 00 09 00 00 00 D0",
@@ -36,11 +36,11 @@ fn matches_main_and_edited_wire_reports() {
     let mut profile = Profile::main();
     assert_reports(&profile, MAIN);
 
-    profile.stages[7] = DpiStage {
+    profile.stages[6] = DpiStage {
         dpi: Some(10100),
         enabled: true,
     };
-    profile.active_stage = Some(8);
+    profile.active_stage = Some(7);
     profile.forward_action = Some(3);
     profile.back_action = Some(0x44);
     profile.polling_hz = Some(250);
@@ -61,7 +61,7 @@ fn every_polling_rate_and_stage_notification() {
         );
     }
     assert!(polling_report(0).is_err());
-    for stage in 1..=8 {
+    for stage in 1..=7 {
         assert_eq!(
             decode_wired_dpi_stage(&[3, 0x10, 0x10, stage, 0]),
             Some(stage)
@@ -70,6 +70,7 @@ fn every_polling_rate_and_stage_notification() {
     for invalid in [
         &[][..],
         &[3, 0x10, 0x10, 0, 0],
+        &[3, 0x10, 0x10, 8, 0],
         &[3, 0x10, 0x10, 9, 0],
         &[3, 0x10, 0x10, 1, 1],
     ] {
@@ -81,6 +82,10 @@ fn every_polling_rate_and_stage_notification() {
 fn rejects_local_only_and_invalid_values_before_any_transport() {
     let mut profile = Profile::main();
     profile.active_stage = Some(8);
+    assert!(PreparedProfile::new(&profile).unwrap_err().contains("1–7"));
+
+    profile.active_stage = Some(7);
+    profile.stages[6].enabled = false;
     assert!(
         PreparedProfile::new(&profile)
             .unwrap_err()

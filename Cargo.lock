@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "tanto-driver"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "nix",
  "serde",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "tanto-gui"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cxx",
  "cxx-qt",

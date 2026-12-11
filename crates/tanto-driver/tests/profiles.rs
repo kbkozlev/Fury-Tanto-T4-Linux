@@ -69,3 +69,29 @@ fn imports_windows_profile_with_a_macro_without_treating_it_as_wire_data() {
     data[base + 0x44] = 47;
     assert!(Profile::from_windows(&data).is_err());
 }
+
+#[test]
+fn legacy_profiles_drop_the_extra_stage_and_keep_a_supported_selection() {
+    let mut profile = Profile::main();
+    profile.stages[0].enabled = false;
+    let mut legacy: Value = serde_json::from_str(&profile.to_json().unwrap()).unwrap();
+    legacy["stages"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"dpi": 1000, "enabled": true}));
+    legacy["active_stage"] = json!(8);
+    let imported = Profile::from_json(legacy.to_string().as_bytes()).unwrap();
+    assert_eq!(imported, profile);
+    assert_eq!(imported.stages.len(), 7);
+
+    let mut windows = vec![0; 0x80e0];
+    windows[0x8c4 + 4] = 32; // 1,600 DPI in the second supported stage.
+    windows[0x904 + 4] = 1;
+    windows[0x8c4 + 7 * 4] = 40;
+    windows[0x904 + 7 * 4] = 1;
+    windows[0x934] = 7; // Legacy zero-based stage eight.
+    let imported = Profile::from_windows(&windows).unwrap();
+    assert_eq!(imported.stages.len(), 7);
+    assert_eq!(imported.stages[1].dpi, Some(1600));
+    assert_eq!(imported.active_stage, Some(2));
+}

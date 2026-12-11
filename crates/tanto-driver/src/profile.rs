@@ -9,6 +9,8 @@ const FORMAT: &str = "tanto-linux/profile-v1";
 const SIZE_LIMIT: usize = 1024 * 1024;
 const WINDOWS_PROFILE_SIZE: usize = 0x80e0;
 const WINDOWS_MACRO_SIZE: usize = 0xf0;
+pub const DPI_STAGE_COUNT: usize = 7;
+const LEGACY_DPI_STAGE_COUNT: usize = DPI_STAGE_COUNT + 1;
 pub(crate) const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -55,7 +57,7 @@ impl Macro {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Profile {
-    pub stages: [DpiStage; 8],
+    pub stages: [DpiStage; DPI_STAGE_COUNT],
     pub active_stage: Option<u8>,
     pub forward_action: Option<u8>,
     pub back_action: Option<u8>,
@@ -81,9 +83,9 @@ impl Profile {
     /// Built-in editor preset, not settings retrieved from a mouse.
     pub fn main() -> Self {
         Self {
-            stages: [800, 1600, 2400, 3200, 4800, 7200, 12000, 0].map(|dpi| DpiStage {
-                dpi: (dpi != 0).then_some(dpi),
-                enabled: dpi != 0,
+            stages: [800, 1600, 2400, 3200, 4800, 7200, 12000].map(|dpi| DpiStage {
+                dpi: Some(dpi),
+                enabled: true,
             }),
             active_stage: Some(2),
             forward_action: Some(0),
@@ -131,9 +133,11 @@ impl Profile {
         }
         if self
             .active_stage
-            .is_some_and(|stage| !(1..=8).contains(&stage))
+            .is_some_and(|stage| !(1..=DPI_STAGE_COUNT).contains(&usize::from(stage)))
         {
-            return Err("Active stage must be 1–8 or unset.".into());
+            return Err(format!(
+                "Active stage must be 1–{DPI_STAGE_COUNT} or unset."
+            ));
         }
         if self
             .polling_hz
@@ -185,12 +189,37 @@ impl Profile {
                 advanced.remove("sleep_minutes");
             }
         }
-        let file: ProfileFile = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        // Earlier Rust and Python exports kept the extra slot from the wire layout.
+        let legacy = match value
+            .get_mut("stages")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            Some(stages) if stages.len() == LEGACY_DPI_STAGE_COUNT => {
+                stages.truncate(DPI_STAGE_COUNT);
+                true
+            }
+            _ => false,
+        };
+        let mut file: ProfileFile =
+            serde_json::from_value(value).map_err(|error| error.to_string())?;
         if file.format != FORMAT {
             return Err("This is not a Tanto profile.".into());
         }
+        if legacy {
+            file.profile.migrate_legacy_selection();
+        }
         file.profile.validate()?;
         Ok(file.profile)
+    }
+
+    fn migrate_legacy_selection(&mut self) {
+        if self.active_stage == Some(LEGACY_DPI_STAGE_COUNT as u8) {
+            self.active_stage = self
+                .stages
+                .iter()
+                .position(|stage| stage.enabled)
+                .map(|index| index as u8 + 1);
+        }
     }
 
     pub fn to_json(&self) -> Result<String, String> {
@@ -240,10 +269,11 @@ impl Profile {
             stage.enabled = enabled == 1;
         }
         let active = word(0x934);
-        if active >= 8 {
+        if active >= LEGACY_DPI_STAGE_COUNT as u32 {
             return Err("The .pro file has an invalid active stage.".into());
         }
         profile.active_stage = Some(active as u8 + 1);
+        profile.migrate_legacy_selection();
         let actions = BUTTON_SLOTS.map(|slot| Some(data[0x9a1 + slot * 0x4f8]));
         profile.other_actions.copy_from_slice(&actions[..4]);
         profile.forward_action = actions[4];

@@ -38,9 +38,12 @@ pub struct Inventory {
 }
 
 impl Inventory {
-    fn push(&mut self, label: String, target: Option<Target>) {
-        self.entries
-            .push(json!({"label": label, "writable": target.is_some()}));
+    fn push(&mut self, label: String, target: Option<Target>, battery_percent: Option<u8>) {
+        self.entries.push(json!({
+            "label": label,
+            "writable": target.is_some(),
+            "battery_percent": battery_percent,
+        }));
         self.targets.push(target);
     }
 }
@@ -48,10 +51,7 @@ impl Inventory {
 pub fn discover(demo: bool) -> Inventory {
     let mut result = Inventory::default();
     if demo {
-        result.push(
-            "Demo device · simulated wired USB".into(),
-            Some(Target::Demo),
-        );
+        result.push("Demo · simulated USB".into(), Some(Target::Demo), None);
         return result;
     }
 
@@ -63,7 +63,7 @@ pub fn discover(demo: bool) -> Inventory {
                     let writable = device.supports_configuration();
                     let suffix = if writable { "" } else { " · discovery only" };
                     let label = format!("{} · port {}{suffix}", device.mode, device.port);
-                    result.push(label, writable.then_some(Target::Hardware(device)));
+                    result.push(label, writable.then_some(Target::Hardware(device)), None);
                 }
             }
             Err(error) => result
@@ -78,12 +78,10 @@ pub fn discover(demo: bool) -> Inventory {
                     } else {
                         "paired, disconnected"
                     };
-                    let battery = device
-                        .battery_percent
-                        .map_or_else(String::new, |percent| format!(" · battery {percent}%"));
                     result.push(
-                        format!("Bluetooth · {state}{battery} · discovery only"),
+                        format!("Bluetooth · {state} · discovery only"),
                         None,
+                        device.battery_percent,
                     );
                 }
             }

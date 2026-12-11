@@ -1,3 +1,10 @@
 /target/
 /reference/
 .qmlls.ini
+
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/fury-tanto-t4*/
+/debian/*.debhelper.log
+/debian/*.substvars
+/debian/files

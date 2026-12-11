@@ -1,4 +1,6 @@
 use crate::backend::{Inventory, Target, discover};
+use crate::files::{Picker, trash_profile};
+use crate::library::ProfileLibrary;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QString, QUrl};
 use serde_json::json;
@@ -24,6 +26,7 @@ mod ffi {
         #[qml_element]
         #[qproperty(QString, status)]
         #[qproperty(QString, devices_json)]
+        #[qproperty(QString, profiles_json)]
         #[qproperty(bool, busy)]
         type Editor = super::EditorRust;
 
@@ -36,11 +39,23 @@ mod ffi {
         #[qinvokable]
         fn refresh(self: Pin<&mut Editor>);
         #[qinvokable]
+        fn refresh_profiles(self: Pin<&mut Editor>);
+        #[qinvokable]
+        fn profile_key(self: &Editor, url: &QUrl) -> QString;
+        #[qinvokable]
         fn poll_job(self: Pin<&mut Editor>);
+        #[qinvokable]
+        fn choose_file(self: Pin<&mut Editor>, kind: &QString);
+        #[qsignal]
+        fn file_picked(self: Pin<&mut Editor>, kind: &QString, file: &QUrl);
         #[qinvokable]
         fn load_profile(self: Pin<&mut Editor>, url: &QUrl) -> QString;
         #[qinvokable]
-        fn save_profile(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> bool;
+        fn save_profile(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QUrl;
+        #[qinvokable]
+        fn remove_profile(self: Pin<&mut Editor>, url: &QUrl, trash: bool);
+        #[qsignal]
+        fn profile_removed(self: Pin<&mut Editor>, file: &QUrl, trashed: bool);
         #[qinvokable]
         fn prepare(self: Pin<&mut Editor>, device_index: i32, data: &QString) -> bool;
         #[qinvokable]
@@ -65,16 +80,25 @@ mod ffi {
 enum JobResult {
     Devices(Inventory),
     Write(Result<String, String>),
+    File(Picker, Result<Option<Picked>, String>),
+    Trash(PathBuf, Result<(), String>),
+}
+
+enum Picked {
+    File(PathBuf),
+    Folder(Vec<PathBuf>),
 }
 
 pub struct EditorRust {
     status: QString,
     devices_json: QString,
+    profiles_json: QString,
     busy: bool,
     demo: bool,
     targets: Vec<Option<Target>>,
     prepared: Option<(Target, PreparedProfile)>,
     job: Option<Receiver<JobResult>>,
+    library: ProfileLibrary,
 }
 
 impl Default for EditorRust {
@@ -82,11 +106,13 @@ impl Default for EditorRust {
         Self {
             status: QString::default(),
             devices_json: QString::from("[]"),
+            profiles_json: QString::from("[]"),
             busy: false,
             demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
             targets: Vec::new(),
             prepared: None,
             job: None,
+            library: ProfileLibrary::new(),
         }
     }
 }
@@ -119,6 +145,62 @@ impl ffi::Editor {
         self.as_mut()
             .set_status(QString::from("Looking for Tanto T4 devices…"));
         self.start_job(move || JobResult::Devices(discover(demo)));
+    }
+
+    fn refresh_profiles(self: Pin<&mut Self>) {
+        let files: Vec<_> = self
+            .rust()
+            .library
+            .entries()
+            .into_iter()
+            .filter_map(|path| {
+                let name = path.file_stem()?.to_str()?;
+                let location = path.to_str()?;
+                let url = file_url(&path);
+                Some(json!({
+                    "name": name,
+                    "url": self.profile_key(&url).to_string(),
+                    "location": location,
+                }))
+            })
+            .collect();
+        self.set_profiles_json(QString::from(&json!(files).to_string()));
+    }
+
+    fn profile_key(&self, url: &QUrl) -> QString {
+        url.to_qstring()
+    }
+
+    fn choose_file(mut self: Pin<&mut Self>, kind: &QString) {
+        if self.rust().busy {
+            return;
+        }
+        let Some(picker) = Picker::from_name(&kind.to_string()) else {
+            return;
+        };
+        let start = self.rust().library.picker_folder();
+        self.as_mut()
+            .set_status(QString::from("Waiting for the KDE file picker…"));
+        self.start_job(move || {
+            let result = picker.pick(&start).and_then(|path| {
+                path.map(|path| {
+                    if matches!(picker, Picker::AddFolder) {
+                        ProfileLibrary::find_profiles(&path)
+                            .map(Picked::Folder)
+                            .map_err(|error| error.to_string())
+                    } else {
+                        let path = if matches!(picker, Picker::OpenProfile) {
+                            path.canonicalize().unwrap_or(path)
+                        } else {
+                            path
+                        };
+                        Ok(Picked::File(path))
+                    }
+                })
+                .transpose()
+            });
+            JobResult::File(picker, result)
+        });
     }
 
     fn start_job(mut self: Pin<&mut Self>, work: impl FnOnce() -> JobResult + Send + 'static) {
@@ -170,33 +252,133 @@ impl ffi::Editor {
                 self.as_mut()
                     .set_status(QString::from(&result.unwrap_or_else(|error| error)));
             }
+            Ok(JobResult::File(picker, Ok(Some(Picked::File(path))))) => {
+                self.as_mut().set_status(QString::default());
+                self.as_mut()
+                    .file_picked(&QString::from(picker.name()), &file_url(&path));
+            }
+            Ok(JobResult::File(_, Ok(Some(Picked::Folder(paths))))) => {
+                let count = paths.len();
+                let mut unsaved = 0;
+                for path in paths {
+                    if self.as_mut().rust_mut().library.remember(&path).is_err() {
+                        unsaved += 1;
+                    }
+                }
+                self.as_mut().refresh_profiles();
+                let message = if count == 0 {
+                    "No Tanto profiles found in this folder.".into()
+                } else if unsaved > 0 {
+                    format!(
+                        "Found {count} profile(s); {unsaved} could only be listed for this session."
+                    )
+                } else {
+                    format!("Found {count} profile(s) in this folder.")
+                };
+                self.as_mut().set_status(QString::from(&message));
+            }
+            Ok(JobResult::File(_, Ok(None))) => self.as_mut().set_status(QString::default()),
+            Ok(JobResult::File(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
+            Ok(JobResult::Trash(path, Ok(()))) => self.as_mut().finish_removal(&path, true),
+            Ok(JobResult::Trash(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
             Err(_) => self
                 .as_mut()
-                .set_status(QString::from("Device operation ended unexpectedly.")),
+                .set_status(QString::from("Operation ended unexpectedly.")),
         }
         self.set_busy(false);
     }
 
     fn load_profile(self: Pin<&mut Self>, url: &QUrl) -> QString {
-        let result = local_path(url)
-            .and_then(|path| Profile::load(&path))
-            .and_then(|profile| profile.to_json());
-        self.profile_result(result, "Profile loaded into the editor; mouse unchanged.")
+        let result = local_path(url).and_then(|path| {
+            let data = Profile::load(&path)?.to_json()?;
+            Ok((path, data))
+        });
+        match result {
+            Ok((path, profile)) => {
+                self.remember_profile(&path, "Profile loaded into the editor; mouse unchanged.");
+                QString::from(&profile)
+            }
+            Err(error) => {
+                self.set_status(QString::from(&error));
+                QString::default()
+            }
+        }
     }
 
-    fn save_profile(self: Pin<&mut Self>, url: &QUrl, data: &QString) -> bool {
+    fn save_profile(self: Pin<&mut Self>, url: &QUrl, data: &QString) -> QUrl {
         let result = local_path(url).and_then(|mut path| {
             if path.extension().is_none() {
                 path.set_extension("json");
+                if path.exists() {
+                    return Err(
+                        "That .json file already exists. Select it by its full name to replace it."
+                            .into(),
+                    );
+                }
             }
-            decode(data)?.save(&path)
+            decode(data)?.save(&path)?;
+            Ok(path)
         });
-        let saved = result.is_ok();
-        self.set_status(QString::from(&result.map_or_else(
-            |error| error,
-            |()| "Profile saved locally; mouse unchanged.".into(),
-        )));
-        saved
+        match result {
+            Ok(path) => {
+                self.remember_profile(&path, "Profile saved locally; mouse unchanged.");
+                file_url(&path.canonicalize().unwrap_or(path))
+            }
+            Err(error) => {
+                self.set_status(QString::from(&error));
+                QUrl::default()
+            }
+        }
+    }
+
+    fn remember_profile(mut self: Pin<&mut Self>, path: &std::path::Path, status: &str) {
+        let result = self.as_mut().rust_mut().library.remember(path);
+        self.as_mut().refresh_profiles();
+        let message = result.map_or_else(
+            |error| format!("{status} Could not keep it in the profile list: {error}"),
+            |()| status.to_owned(),
+        );
+        self.set_status(QString::from(&message));
+    }
+
+    fn remove_profile(mut self: Pin<&mut Self>, url: &QUrl, trash: bool) {
+        if self.rust().busy {
+            return;
+        }
+        let Ok(path) = local_path(url) else {
+            return;
+        };
+        if !self.rust().library.entries().contains(&path) {
+            self.as_mut().refresh_profiles();
+            self.set_status(QString::from("This file is no longer in the profile list."));
+            return;
+        }
+        if trash {
+            self.as_mut()
+                .set_status(QString::from("Moving profile to Trash…"));
+            self.start_job(move || {
+                let result = trash_profile(&path);
+                JobResult::Trash(path, result)
+            });
+        } else {
+            match self.as_mut().rust_mut().library.hide(&path) {
+                Ok(()) => self.finish_removal(&path, false),
+                Err(error) => self.set_status(QString::from(&format!(
+                    "Could not remove the profile from the list: {error}"
+                ))),
+            }
+        }
+    }
+
+    fn finish_removal(mut self: Pin<&mut Self>, path: &std::path::Path, trashed: bool) {
+        self.as_mut().refresh_profiles();
+        let status = if trashed {
+            "Profile moved to Trash."
+        } else {
+            "Profile removed from the list. The file is unchanged."
+        };
+        self.as_mut().set_status(QString::from(status));
+        self.profile_removed(&file_url(path), trashed);
     }
 
     fn prepare(mut self: Pin<&mut Self>, device_index: i32, data: &QString) -> bool {
@@ -329,6 +511,10 @@ fn local_path(url: &QUrl) -> Result<PathBuf, String> {
     url.to_local_file()
         .map(|file| PathBuf::from(file.to_string()))
         .ok_or_else(|| "Choose a local file.".into())
+}
+
+fn file_url(path: &std::path::Path) -> QUrl {
+    QUrl::from_local_file(&QString::from(path.to_string_lossy().as_ref()))
 }
 
 fn decode(data: &QString) -> Result<Profile, String> {

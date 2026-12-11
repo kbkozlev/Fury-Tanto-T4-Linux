@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Fury Tanto T4 application icon</title>
+  <rect x="1" y="1" width="126" height="126" rx="23" fill="#121d3a"/>
+  <path fill="#65e0c8" d="M64 15c-17 0-32 10-32 25 0 10 4 15 4 26 0 7-4 14-4 21
+    0 17 14 29 32 29s32-12 32-29c0-7-4-14-4-21 0-11 4-16 4-26 0-15-15-25-32-25Z"/>
+  <path d="M64 15v49" fill="none" stroke="#121d3a" stroke-width="4" stroke-linecap="round"/>
+  <rect x="57" y="27" width="14" height="26" rx="7" fill="#121d3a"/>
+  <rect x="60" y="30" width="8" height="20" rx="4" fill="#f3f5f7"/>
+</svg>

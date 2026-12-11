@@ -1,0 +1,18 @@
+Source: fury-tanto-t4
+Section: utils
+Priority: optional
+Maintainer: Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cargo (>= 1.85), rustc (>= 1.85), g++, qt6-base-dev (>= 6.5), qt6-declarative-dev (>= 6.5), qt6-svg-plugins, desktop-file-utils
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/kbkozlev/Fury-Tanto-T4-Linux
+
+Package: fury-tanto-t4
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qt6-svg-plugins, libglib2.0-bin, kdialog, udev
+Recommends: qt6-wayland
+Description: configuration utility for the Fury Tanto T4 Wireless mouse
+ Qt 6 workbench and command-line utility for profiles, DPI, polling, button
+ assignments, and power settings on the Fury Tanto T4 Wireless. Device writes
+ require a wired USB connection. The wireless receiver and Bluetooth are
+ discovery-only.
