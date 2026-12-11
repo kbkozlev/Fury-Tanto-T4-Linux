@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        MIT
@@ -61,5 +61,8 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Fri Dec 11 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.1.0-1
+- Redesign the workbench and add 2.4 GHz receiver configuration.
+
 * Fri Dec 11 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.0.0-1
 - First packaged release.

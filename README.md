@@ -11,14 +11,14 @@ The regular Linux HID driver still handles pointer input.
 ## Install a release
 
 Download a package from [GitHub Releases](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/latest).
-The v1.0.0 builds target Fedora 45 (x86-64) and Debian 13 (amd64):
+The v1.1.0 builds target Fedora 45 (x86-64) and Debian 13 (amd64):
 
 ```sh
 # Fedora 45
-sudo dnf install ./fury-tanto-t4-1.0.0-1.fc45.x86_64.rpm
+sudo dnf install ./fury-tanto-t4-1.1.0-1.fc45.x86_64.rpm
 
 # Debian 13
-sudo apt install ./fury-tanto-t4_1.0.0_amd64.deb
+sudo apt install ./fury-tanto-t4_1.1.0_amd64.deb
 ```
 
 Reconnect the mouse or its 2.4 GHz receiver after installation so udev applies
@@ -68,7 +68,7 @@ The [Fedora spec](packaging/fury-tanto-t4.spec) and [Debian rules](debian/rules)
 build the same GUI, CLI, desktop launcher, and udev rule. For Debian 13,
 install the build dependencies in [debian/control](debian/control) and run
 `dpkg-buildpackage -us -uc -b` in the repository. For Fedora, place the
-release source archive (named `Fury-Tanto-T4-Linux-1.0.0.tar.gz`) in
+release source archive (named `Fury-Tanto-T4-Linux-1.1.0.tar.gz`) in
 `rpmbuild/SOURCES` under your home directory and run
 `rpmbuild -bb packaging/fury-tanto-t4.spec` with the spec's build dependencies.
 

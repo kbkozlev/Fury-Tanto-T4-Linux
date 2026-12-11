@@ -1,3 +1,9 @@
+fury-tanto-t4 (1.1.0) trixie; urgency=medium
+
+  * Redesign the workbench and add 2.4 GHz receiver configuration.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Fri, 11 Dec 2026 22:30:00 +0100
+
 fury-tanto-t4 (1.0.0) trixie; urgency=medium
 
   * First packaged release.
