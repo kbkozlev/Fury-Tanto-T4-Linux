@@ -101,6 +101,12 @@ the top bar. Click a numbered control on the mouse diagram to open its
 assignment menu. The right-hand panels hold DPI, polling rate, power, and sensor
 controls.
 
+- Buttons can send ready-made shortcuts such as **Copy (Ctrl+C)**, or a
+  **Custom shortcut** with any of Ctrl, Shift, Alt and Meta plus one key. What a
+  shortcut does depends on your desktop. The packets come from the Windows app
+  and have not been verified on physical hardware yet.
+- At least one button must be set to **Left click**. To move it, assign it to
+  another button first.
 - Use the checkbox above each DPI slider to include or skip that stage when
   cycling DPI. Disabling a stage keeps its DPI value. If you disable the active
   stage, the first enabled stage takes over. At least one configured stage must

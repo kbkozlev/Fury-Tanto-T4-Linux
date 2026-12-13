@@ -1,5 +1,5 @@
 //! Pure packet encoding. None of these functions performs hardware I/O.
-use crate::profile::{BUTTON_SLOTS, DPI_STAGE_COUNT, Profile, dpi_index};
+use crate::profile::{BUTTON_SLOTS, CUSTOM_SHORTCUT, DPI_STAGE_COUNT, Profile, dpi_index};
 use crate::templates::{ACTIONS, BUTTON_NAMES, DPI_CODES, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER};
 
 pub const WIRED_FEATURE_LENGTHS: [(u8, usize); 4] = [(4, 52), (5, 13), (6, 9), (8, 59)];
@@ -155,6 +155,9 @@ fn prepare_power(profile: &Profile) -> Report {
     Report::Power(power)
 }
 
+const LEFT_CLICK_CODE: u8 = 0x02;
+const SHORTCUT_CODE: u8 = 0x11;
+
 fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
     let mut buttons = MAIN_BUTTONS;
     for (index, (slot, action)) in BUTTON_SLOTS
@@ -163,10 +166,24 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
         .enumerate()
     {
         let Some(action) = action else { continue };
-        let code = ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
-            .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?;
+        let wire = if action == CUSTOM_SHORTCUT {
+            let keys = profile.shortcuts[index].ok_or_else(|| {
+                format!("{}: choose the keys for its custom shortcut.", BUTTON_NAMES[index])
+            })?;
+            [SHORTCUT_CODE, keys.modifiers, keys.key]
+        } else {
+            ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
+                .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?
+        };
         let start = 3 + slot * 3;
-        buttons[start..start + 3].copy_from_slice(&[code, 0, 0]);
+        buttons[start..start + 3].copy_from_slice(&wire);
+    }
+    // Like the Windows app, never leave the mouse without a left click.
+    if !BUTTON_SLOTS
+        .iter()
+        .any(|slot| buttons[3 + slot * 3] == LEFT_CLICK_CODE)
+    {
+        return Err("At least one button must be set to Left click.".into());
     }
     set_checksum(&mut buttons);
     Ok(Report::Buttons(buttons))

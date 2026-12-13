@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use tanto_driver::profile::{Macro, MacroEvent, Profile};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, Shortcut};
 
 #[test]
 fn round_trips_original_profile_format_and_reads_old_hibernation_key() {
@@ -94,4 +94,36 @@ fn legacy_profiles_drop_the_extra_stage_and_keep_a_supported_selection() {
     assert_eq!(imported.stages.len(), 7);
     assert_eq!(imported.stages[1].dpi, Some(1600));
     assert_eq!(imported.active_stage, Some(2));
+}
+
+#[test]
+fn keeps_custom_shortcuts_in_json_and_windows_imports() {
+    let mut profile = Profile::main();
+    profile.back_action = Some(CUSTOM_SHORTCUT);
+    profile.shortcuts[5] = Some(Shortcut {
+        modifiers: 3,
+        key: 0x17,
+    });
+    let json = profile.to_json().unwrap();
+    assert_eq!(Profile::from_json(json.as_bytes()).unwrap(), profile);
+
+    // Profiles saved before shortcuts were supported have no such field.
+    let mut older: Value = serde_json::from_str(&Profile::main().to_json().unwrap()).unwrap();
+    older.as_object_mut().unwrap().remove("shortcuts");
+    assert_eq!(
+        Profile::from_json(older.to_string().as_bytes()).unwrap(),
+        Profile::main()
+    );
+
+    let mut windows = vec![0; 0x80e0];
+    let base = 0x9a0 + 7 * 0x4f8;
+    windows[base + 1] = CUSTOM_SHORTCUT;
+    windows[base + 3] = 0x17;
+    windows[base + 7] = 3;
+    let imported = Profile::from_windows(&windows).unwrap();
+    assert_eq!(imported.shortcuts[5], profile.shortcuts[5]);
+    windows[base + 3] = 0xff;
+    let imported = Profile::from_windows(&windows).unwrap();
+    assert_eq!(imported.back_action, Some(CUSTOM_SHORTCUT));
+    assert_eq!(imported.shortcuts[5], None);
 }

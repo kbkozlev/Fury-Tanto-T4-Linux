@@ -1,4 +1,4 @@
-use tanto_driver::profile::{DpiStage, Profile};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, DpiStage, Profile, Shortcut};
 use tanto_driver::protocol::{PreparedProfile, decode_wired_dpi_stage, polling_report};
 
 // Independent fixtures from the existing Python encoder and known wired layout.
@@ -146,4 +146,68 @@ fn lift_off_distance_does_not_block_or_change_the_reports() {
         let with = PreparedProfile::new(&profile).unwrap();
         assert_eq!(with.reports(), without.reports());
     }
+}
+
+fn button_bytes(profile: &Profile, slot: usize) -> [u8; 3] {
+    let prepared = PreparedProfile::new(profile).unwrap();
+    let bytes = prepared.reports()[3].bytes();
+    bytes[3 + slot * 3..6 + slot * 3].try_into().unwrap()
+}
+
+#[test]
+fn encodes_ready_made_and_custom_shortcuts() {
+    let mut profile = Profile::main();
+    // Bytes from the button table in the Windows v1.1 app.
+    for (action, expected) in [
+        (0x21, [0x11, 0x01, 0x06]),
+        (0x2a, [0x11, 0x04, 0x3d]),
+        (0x2e, [0x11, 0x08, 0x0f]),
+        (0x32, [0x11, 0x0a, 0x16]),
+        (0x51, [0x11, 0x03, 0x12]),
+    ] {
+        profile.forward_action = Some(action);
+        assert_eq!(button_bytes(&profile, 6), expected);
+    }
+
+    profile.forward_action = Some(CUSTOM_SHORTCUT);
+    let missing = PreparedProfile::new(&profile).unwrap_err();
+    assert!(missing.contains("choose the keys"));
+    profile.shortcuts[4] = Some(Shortcut {
+        modifiers: 0x05,
+        key: 0x0e,
+    });
+    assert_eq!(button_bytes(&profile, 6), [0x11, 0x05, 0x0e]);
+    let prepared = PreparedProfile::new(&profile).unwrap();
+    let bytes = prepared.reports()[3].bytes();
+    let sum: u16 = bytes[3..57].iter().map(|&byte| u16::from(byte)).sum();
+    assert_eq!(bytes[57..], sum.to_be_bytes());
+
+    for (modifiers, key) in [(0, 0), (0x10, 4), (1, 3), (1, 0xe0)] {
+        profile.shortcuts[4] = Some(Shortcut { modifiers, key });
+        assert!(PreparedProfile::new(&profile).is_err());
+    }
+    // Keys left behind on a button with another action are rejected.
+    profile.shortcuts[4] = Some(Shortcut {
+        modifiers: 1,
+        key: 4,
+    });
+    profile.forward_action = Some(0);
+    assert!(PreparedProfile::new(&profile).is_err());
+}
+
+#[test]
+fn requires_a_left_click_on_any_button() {
+    let mut profile = Profile::main();
+    profile.other_actions[0] = Some(2);
+    assert!(
+        PreparedProfile::new(&profile)
+            .unwrap_err()
+            .contains("Left click")
+    );
+    profile.back_action = Some(1);
+    assert!(PreparedProfile::new(&profile).is_ok());
+    // An unset left button is written with Main's left click.
+    profile.back_action = Some(0);
+    profile.other_actions[0] = None;
+    assert!(PreparedProfile::new(&profile).is_ok());
 }

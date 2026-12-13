@@ -7,9 +7,11 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use tanto_driver::profile::{Macro, MacroEvent, Profile, import_windows_macro};
+use tanto_driver::profile::{
+    CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro,
+};
 use tanto_driver::protocol::prepare_report;
-use tanto_driver::{ACTIONS, BUTTON_NAMES};
+use tanto_driver::{ACTIONS, BUTTON_NAMES, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -136,13 +138,17 @@ impl ffi::Editor {
     }
 
     fn controls(&self) -> QString {
+        let keys: Vec<_> = SHORTCUT_KEYS
+            .iter()
+            .map(|(code, label)| json!({"code": code, "label": label}))
+            .collect();
         let actions: Vec<_> = ACTIONS
             .iter()
             .map(
-                |(id, label, wire)| json!({"code": id, "label": label, "writable": wire.is_some()}),
+                |(id, label, wire)| json!({"code": id, "label": label, "writable": wire.is_some() || *id == CUSTOM_SHORTCUT}),
             )
             .collect();
-        QString::from(&json!({"buttons": BUTTON_NAMES, "actions": actions}).to_string())
+        QString::from(&json!({"buttons": BUTTON_NAMES, "actions": actions, "keys": keys}).to_string())
     }
 
     fn is_demo(&self) -> bool {

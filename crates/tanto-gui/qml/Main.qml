@@ -284,17 +284,65 @@ ApplicationWindow {
         return options
     }
 
-    function setAction(index, action) {
+    // Unset buttons are written with Main's action.
+    function hasLeftClick(profileData) {
+        const preset = mainPreset
+        return profileData.other_actions.some((code, index) => (code ?? preset.other_actions[index]) === 1)
+            || (profileData.forward_action ?? preset.forward_action) === 1
+            || (profileData.back_action ?? preset.back_action) === 1
+    }
+
+    function keepsLeftClick(index, action) {
+        const updated = JSON.parse(serialise())
+        writeAction(updated, index, action < 0 ? null : action)
+        // Do not block repairs to an imported profile that already has none.
+        if (hasLeftClick(updated) || !hasLeftClick(profile))
+            return true
+        notice.show("At least one button must be set to Left click. Assign it to another button first.", true)
+        return false
+    }
+
+    function writeAction(updated, index, code) {
+        if (index < 4)
+            updated.other_actions[index] = code
+        else if (index === 4)
+            updated.forward_action = code
+        else
+            updated.back_action = code
+        if (code !== 17)
+            updated.macro_bindings[index] = null
+        if (code !== 16)
+            updated.shortcuts[index] = null
+    }
+
+    function shortcutLabel(shortcut) {
+        if (!shortcut)
+            return "Choose keys…"
+        const names = ["Ctrl", "Shift", "Alt", "Meta"].filter((name, bit) => shortcut.modifiers & (1 << bit))
+        if (shortcut.key)
+            names.push(controls.keys.find(key => key.code === shortcut.key)?.label ?? "Key " + shortcut.key)
+        return names.join(" + ")
+    }
+
+    function setShortcut(index, modifiers, key) {
         edit(updated => {
-            const code = action < 0 ? null : action
-            if (index < 4)
-                updated.other_actions[index] = code
-            else if (index === 4)
-                updated.forward_action = code
-            else
-                updated.back_action = code
-            if (code !== 17)
-                updated.macro_bindings[index] = null
+            writeAction(updated, index, 16)
+            updated.shortcuts[index] = {
+                modifiers: modifiers,
+                key: key
+            }
+        }, 0x08)
+    }
+
+    function setAction(index, action) {
+        if (!keepsLeftClick(index, action))
+            return
+        if (action === 16) {
+            shortcutDialog.edit(index)
+            return
+        }
+        edit(updated => {
+            writeAction(updated, index, action < 0 ? null : action)
         }, 0x08)
     }
 
@@ -728,7 +776,34 @@ ApplicationWindow {
                                         if (pressed)
                                             window.selectedButton = buttonRow.controlIndex
                                     }
-                                    onActivated: window.setAction(buttonRow.controlIndex, currentValue)
+                                    onActivated: {
+                                        window.setAction(buttonRow.controlIndex, currentValue)
+                                        // Show the stored action again if the choice was refused or is pending.
+                                        currentIndex = Qt.binding(() => options.findIndex(option => option.code === action))
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                visible: window.actionCode(buttonRow.controlIndex) === 16
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 34
+                                Layout.bottomMargin: 8
+                                spacing: 7
+
+                                Label {
+                                    text: "Keys"
+                                    Layout.preferredWidth: 45
+                                }
+                                WorkbenchButton {
+                                    objectName: "shortcutKeys" + buttonRow.controlIndex
+                                    Layout.fillWidth: true
+                                    text: window.shortcutLabel(window.profile.shortcuts[buttonRow.controlIndex])
+                                    Accessible.name: buttonRow.name + " shortcut: " + text
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 450
+                                    ToolTip.text: "Change the shortcut"
+                                    onClicked: shortcutDialog.edit(buttonRow.controlIndex)
                                 }
                             }
 
@@ -1071,6 +1146,111 @@ ApplicationWindow {
                     id: moveToTrash
                     text: "Move to Trash"
                     onClicked: removeProfileDialog.remove(true)
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: shortcutDialog
+        objectName: "shortcutDialog"
+        property int controlIndex: 0
+        property int modifiers: 0
+        readonly property var keys: [
+            {
+                code: 0,
+                label: "No key"
+            }
+        ].concat(window.controls.keys)
+        readonly property int key: keys[keyPicker.currentIndex]?.code ?? 0
+        anchors.centerIn: parent
+        width: Math.min(window.width - 80, 430)
+        title: "Custom shortcut: " + window.controls.buttons[controlIndex]
+        modal: true
+
+        function edit(index) {
+            const current = window.profile.shortcuts[index]
+            controlIndex = index
+            modifiers = current?.modifiers ?? 0
+            keyPicker.currentIndex = Math.max(0, keys.findIndex(key => key.code === (current?.key ?? 0)))
+            open()
+        }
+
+        onOpened: keyPicker.forceActiveFocus()
+        onAccepted: window.setShortcut(controlIndex, modifiers, key)
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                spacing: 12
+                Repeater {
+                    model: ["Ctrl", "Shift", "Alt", "Meta"]
+                    CheckBox {
+                        id: modifierBox
+                        required property int index
+                        required property string modelData
+                        objectName: "shortcutModifier" + index
+                        text: modelData
+                        indicator: Rectangle {
+                            x: modifierBox.leftPadding
+                            y: (modifierBox.height - height) / 2
+                            width: 16
+                            height: 16
+                            radius: 3
+                            color: modifierBox.checked ? window.palette.highlight : window.palette.base
+                            border.color: modifierBox.checked || modifierBox.hovered || modifierBox.activeFocus
+                                ? window.palette.highlight : window.buttonOutline
+
+                            Label {
+                                anchors.centerIn: parent
+                                visible: modifierBox.checked
+                                text: "✓"
+                                color: window.palette.highlightedText
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                            }
+                        }
+                        checked: (shortcutDialog.modifiers & (1 << index)) !== 0
+                        onClicked: {
+                            shortcutDialog.modifiers ^= 1 << index
+                            checked = Qt.binding(() => (shortcutDialog.modifiers & (1 << index)) !== 0)
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: "Key"
+                }
+                WorkbenchCombo {
+                    id: keyPicker
+                    objectName: "shortcutKey"
+                    Layout.fillWidth: true
+                    Accessible.name: "Shortcut key"
+                    model: shortcutDialog.keys
+                    textRole: "label"
+                    popup.height: Math.min(popup.contentItem.implicitHeight + 2, 320)
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: palette.midlight
+                text: "Key names follow the US layout. With another keyboard layout, the key in the same position is sent. Meta is the Windows key."
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: "Cancel"
+                    onClicked: shortcutDialog.reject()
+                }
+                Button {
+                    objectName: "shortcutAccept"
+                    text: "Use shortcut"
+                    enabled: shortcutDialog.modifiers !== 0 || shortcutDialog.key !== 0
+                    onClicked: shortcutDialog.accept()
                 }
             }
         }
