@@ -3,6 +3,12 @@
 A Linux userspace driver and Qt 6 workbench for the **Fury Tanto T4 Wireless**.
 The regular Linux HID driver still handles pointer input.
 
+![Fury Tanto T4 app in demo mode, showing button assignments, the mouse, DPI stages and polling rate](docs/screenshot.png)
+
+The button action menu, with the power and sensor settings open:
+
+![Fury Tanto T4 app with the Shortcuts menu, Power management and Sensor & debounce sections open](docs/screenshot-menus.png)
+
 | Cargo package | Role |
 | --- | --- |
 | [tanto-driver](crates/tanto-driver) | Profile model, transport-independent packet encoding, Linux hidraw/BlueZ backend and `tantoctl`. No Qt dependency. |
