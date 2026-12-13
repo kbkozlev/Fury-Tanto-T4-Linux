@@ -16,3 +16,6 @@ git archive --format=tar.gz --prefix="$name/" -o "$work/SOURCES/$name.tar.gz" HE
 rpmbuild -bb --define "_topdir $work" "$spec"
 # The debug packages stay out of dist/.
 cp "$work"/RPMS/*/fury-tanto-t4-"$version"-*.rpm dist/
+
+printf "\nPackage ready:\n"
+ls "$root"/dist/fury-tanto-t4-"$version"-*.rpm
