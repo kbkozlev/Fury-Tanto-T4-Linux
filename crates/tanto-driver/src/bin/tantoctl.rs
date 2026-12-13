@@ -38,13 +38,13 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             Profile::load(Path::new(source))?.save(Path::new(path))?
         }
         ["profile", "preview", path] => {
-            let profile = PreparedProfile::new(&Profile::load(Path::new(path))?)?;
+            let profile = prepare_file(path)?;
             for report in profile.reports() {
                 print_report(report);
             }
         }
         ["profile", "apply", path, "--device", node, "--apply"] => {
-            let profile = PreparedProfile::new(&Profile::load(Path::new(path))?)?;
+            let profile = prepare_file(path)?;
             let device = select(node)?;
             apply(&device, &profile)?;
             match device.mode {
@@ -77,6 +77,17 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err(format!("Invalid arguments.\n\n{USAGE}").into()),
     }
     Ok(())
+}
+
+fn prepare_file(path: &str) -> Result<PreparedProfile, String> {
+    let profile = Profile::load(Path::new(path))?;
+    let prepared = PreparedProfile::new(&profile)?;
+    if let Some(distance) = profile.advanced.lift_off_mm {
+        eprintln!(
+            "Warning: the {distance} mm lift-off distance is not supported yet and is left out."
+        );
+    }
+    Ok(prepared)
 }
 
 fn print_report(report: &tanto_driver::protocol::Report) {

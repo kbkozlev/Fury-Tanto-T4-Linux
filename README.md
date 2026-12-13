@@ -64,13 +64,35 @@ in your XDG data directory under `applications/`, and the [icon](crates/tanto-gu
 under `icons/hicolor/scalable/apps/`. The launcher uses `tanto-gui` on your
 PATH; set its `Exec` to the release binary's absolute path for a local build.
 
+### Packages
+
 The [Fedora spec](packaging/fury-tanto-t4.spec) and [Debian rules](debian/rules)
-build the same GUI, CLI, desktop launcher, and udev rule. For Debian 13,
-install the build dependencies in [debian/control](debian/control) and run
-`dpkg-buildpackage -us -uc -b` in the repository. For Fedora, place the
-release source archive (named `Fury-Tanto-T4-Linux-1.1.0.tar.gz`) in
-`rpmbuild/SOURCES` under your home directory and run
-`rpmbuild -bb packaging/fury-tanto-t4.spec` with the spec's build dependencies.
+build the same GUI, CLI, desktop launcher, and udev rule. The
+[Packages workflow](.github/workflows/packages.yml) builds, tests and installs
+both packages when a version tag is pushed. It can also be started manually from
+the Actions tab, which builds the packages without creating a release.
+
+To build locally, install the build dependencies first. Both scripts package the
+last commit, not uncommitted changes, and write to `dist/`:
+
+```sh
+# Fedora 45
+sudo dnf install rpm-build 'dnf-command(builddep)'
+sudo dnf builddep packaging/fury-tanto-t4.spec
+packaging/build-rpm.sh
+
+# Debian 13
+sudo apt build-dep ./
+packaging/build-deb.sh
+```
+
+To release a version:
+
+1. Set the new version in `Cargo.toml`, `Cargo.lock` (run `cargo check`), the
+   spec and `debian/changelog`, and update the install commands above.
+2. Run `packaging/check-version.sh`, then commit and merge to `master`.
+3. Push a matching tag, such as `v1.2.0`. The workflow creates a draft release
+   with both packages and their checksums. Review it and publish it on GitHub.
 
 ## Manage a mouse
 
@@ -87,37 +109,43 @@ controls.
   USB device. The light green outline shows that stage; the darker green
   outline shows the field being edited. A notification does not read the DPI
   value or change the local profile's startup stage.
-- **Save profile** writes only a local file. Selecting the built-in **Main**
-  profile changes only the editor.
-- The **Profiles** list remembers files opened or saved in the app. Use
-  **Add folder…** to list existing Tanto profiles at once without copying
-  them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
+- Every change is applied to the mouse automatically after a short pause, and
+  only the edited settings block is sent. Slider drags are grouped into a
+  single write, and typed values are applied when the field is committed.
+- Loading a profile, including the built-in **Main**, applies all of its
+  settings and shows a message with the result. Choose the current profile
+  again to reapply it. Nothing is written when the app starts, so the mouse
+  keeps its settings until you edit something or choose a profile.
+- If no writable mouse is connected or a transfer fails, the footer shows
+  **Not applied to mouse**. Use **Apply now**, or make another edit, to send
+  the waiting settings.
+- **Save profile**, next to the profile selector, writes only a local file.
+- The profile menu remembers files opened or saved in the app. It also holds
+  **Open / import…** and **Add folder…**. Use **Add folder…** to list existing
+  Tanto profiles at once without copying them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
   (normally `~/.local/share/tanto-t4/profiles`).
 - Use the trash icon to remove a profile from the list without changing its
   file, or to move the file to the desktop Trash. Opening a hidden profile
-  again puts it back in the list. The built-in Main preset cannot be removed.
+  again puts it back in the list. Removing the profile in use asks for
+  confirmation and then applies Main. The built-in Main preset cannot be
+  removed.
 - Open the existing Tanto Linux JSON format or import Windows v1.1 `.pro`
   and `.macro` files. Older profiles with an eighth stage keep stages 1–7.
   If the removed stage was active, the first enabled stage is selected, or
-  the selection is cleared if none are enabled. Macros, lift-off distance
-  and unsupported imported actions can be kept in the local profile but
-  cannot be sent to the mouse.
-  To apply an imported profile, clear the local-only settings or replace
-  unsupported assignments.
-- **Live apply** is on by default and sends only the edited settings block after a short pause.
-  Slider drags are grouped into a single write, and typed values are applied
-  when the field is committed. Loading an existing profile only changes the
-  editor. Turn off Live apply to edit without writing.
-- **Save to mouse** writes the complete displayed profile after confirmation,
-  even if nothing has changed. Wired USB and the **2.4 GHz receiver** use the same
-  report layouts for DPI (including angle snapping and jitter), power
-  (including debounce), polling and buttons. A receiver that does not
-  advertise the expected power report still writes DPI, polling and buttons,
-  using Main's sensor settings.
+  the selection is cleared if none are enabled.
+- Macros, lift-off distance and unsupported imported actions are kept in the
+  local profile but cannot be sent to the mouse. The app does not play macros
+  on the computer either. A button set to a macro or an unsupported action
+  stops the whole button block from being applied; the other settings still
+  are. Lift-off distance is left out, and `tantoctl` prints a warning.
+- Wired USB and the **2.4 GHz receiver** use the same report layouts for DPI
+  (including angle snapping and jitter), power (including debounce), polling
+  and buttons. A receiver that does not advertise the expected power report
+  still writes DPI, polling and buttons, using Main's sensor settings.
 - Each report replaces a complete block. Unset fields use the built-in Main
   write templates, not retained device values. Writes wait for a matching
   device receipt and pause 500 ms between blocks. A failed transfer or a
-  missing receipt stops the queue without a retry. A receipt is not a
+  missing receipt stops the queue until you retry. A receipt is not a
   settings readback.
 - Paired Bluetooth devices are shown for discovery only.
   Bluetooth battery is shown only when BlueZ supplies it for a connected mouse.

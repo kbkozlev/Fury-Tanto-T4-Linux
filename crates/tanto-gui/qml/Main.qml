@@ -48,7 +48,16 @@ ApplicationWindow {
     property string discardProfileUrl: ""
     property int macroIndex: -1
     property bool macroChanged: false
+    // Settings blocks the mouse has not accepted yet. They stay queued while no
+    // writable device is selected, and after a failure until the next user action.
     property var liveQueue: []
+    property bool livePaused: false
+    property int inFlightReport: 0
+    property bool applying: false
+    property var rejectedBlocks: []
+    property string applyingProfile: ""
+    readonly property bool canWrite: selectedDevice?.writable === true
+    readonly property bool mouseOutdated: liveQueue.length > 0 && (livePaused || !canWrite)
     property int activeSliders: 0
     readonly property var buttonOrder: [0, 1, 2, 4, 5, 3]
     property int selectedButton: 0
@@ -58,23 +67,72 @@ ApplicationWindow {
     readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
 
     onSelectedDeviceChanged: {
-        cancelLiveQueue()
+        // Do not write to a newly found device until the user asks for it.
+        livePaused = liveQueue.length > 0
         Qt.callLater(window.watchSelectedDpiDevice)
     }
 
-    function cancelLiveQueue() {
-        liveQueue = []
-        liveApplyTimer.stop()
+    function flushLiveQueue() {
+        if (livePaused || !canWrite || editor.busy || activeSliders > 0
+                || liveApplyTimer.running || discardDialog.visible)
+            return
+        while (liveQueue.length > 0) {
+            const report = liveQueue[0]
+            liveQueue = liveQueue.slice(1)
+            applying = true
+            if (editor.applyLive(devicePicker.currentIndex, serialise(), report)) {
+                inFlightReport = report
+                return
+            }
+            // An unsupported block must not hold back the others.
+            rejectedBlocks = rejectedBlocks.concat(editor.status)
+        }
+        if (applying)
+            finishApplying()
     }
 
-    function flushLiveQueue() {
-        if (!liveApply.checked || !liveQueue.length || editor.busy || activeSliders > 0
-                || liveApplyTimer.running || applyDialog.visible)
-            return
-        const report = liveQueue[0]
-        liveQueue = liveQueue.slice(1)
-        if (!editor.applyLive(devicePicker.currentIndex, serialise(), report))
-            cancelLiveQueue()
+    function finishApplying() {
+        const problems = rejectedBlocks.join(" ")
+        const name = applyingProfile
+        applying = false
+        rejectedBlocks = []
+        applyingProfile = ""
+        if (name) {
+            const result = "“" + name + "” " + (editor.isDemo() ? "applied in demo mode" : "applied to the mouse")
+            editor.status = problems ? result + ", except: " + problems : result + "."
+            notice.show(editor.status, problems.length > 0)
+        } else if (problems) {
+            editor.status = problems
+            notice.show(problems, true)
+        }
+    }
+
+    function liveWriteFailed(message) {
+        if (!liveQueue.includes(inFlightReport))
+            liveQueue = [inFlightReport].concat(liveQueue)
+        livePaused = true
+        applying = false
+        rejectedBlocks = []
+        notice.show(applyingProfile ? "Could not finish applying “" + applyingProfile + "”. " + message : message, true)
+    }
+
+    function resumeLiveQueue() {
+        livePaused = false
+        flushLiveQueue()
+    }
+
+    function applyWholeProfile() {
+        liveApplyTimer.stop()
+        liveQueue = [0x04, 0x05, 0x06, 0x08]
+        livePaused = false
+        rejectedBlocks = []
+        applyingProfile = profileName
+        if (canWrite) {
+            Qt.callLater(window.flushLiveQueue)
+        } else {
+            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable or 2.4 GHz receiver."
+            notice.show(editor.status, true)
+        }
     }
 
     function sliderActivityChanged(active) {
@@ -112,9 +170,10 @@ ApplicationWindow {
             return
         profile = updated
         dirty = true
-        if (report && liveApply.checked && selectedDevice?.writable === true) {
+        if (report) {
             if (!liveQueue.includes(report))
                 liveQueue = liveQueue.concat(report)
+            livePaused = false
             liveApplyTimer.restart()
         }
     }
@@ -122,7 +181,6 @@ ApplicationWindow {
     function loadLocal(data, name, changed) {
         if (data.length === 0)
             return false
-        cancelLiveQueue()
         profile = JSON.parse(data)
         profileName = name
         dirty = changed
@@ -140,7 +198,6 @@ ApplicationWindow {
     }
 
     function requestDiscard(action, url = "") {
-        cancelLiveQueue()
         if (dirty || macroChanged) {
             discardAction = action
             discardProfileUrl = url
@@ -156,9 +213,7 @@ ApplicationWindow {
         } else if (action === "select") {
             openProfile(url)
         } else if (action === "reset") {
-            loadLocal(JSON.stringify(mainPreset), "Main", false)
-            profileUrl = ""
-            editor.status = "Main restored in the editor; mouse unchanged."
+            openMain()
         } else {
             dirty = false
             macroChanged = false
@@ -166,9 +221,19 @@ ApplicationWindow {
         }
     }
 
+    function openMain() {
+        loadLocal(JSON.stringify(mainPreset), "Main", false)
+        profileUrl = ""
+        applyWholeProfile()
+    }
+
     function openProfile(file) {
-        if (loadLocal(editor.loadProfile(file), displayProfileName(file), false))
+        if (loadLocal(editor.loadProfile(file), displayProfileName(file), false)) {
             profileUrl = editor.profileKey(file)
+            applyWholeProfile()
+        } else {
+            notice.show(editor.status, true)
+        }
     }
 
     function editDpi(index, dpi, enabled) {
@@ -256,7 +321,7 @@ ApplicationWindow {
     Editor {
         id: editor
         onDevicesRefreshed: Qt.callLater(window.watchSelectedDpiDevice)
-        onWriteFailed: window.cancelLiveQueue()
+        onWriteFailed: message => window.liveWriteFailed(message)
         onBusyChanged: {
             if (!busy)
                 Qt.callLater(window.flushLiveQueue)
@@ -280,11 +345,9 @@ ApplicationWindow {
                     window.selectMacro(window.profile.macros.length - 1)
             }
         }
-        onProfileRemoved: (file, trashed) => {
-            if (window.profileUrl === profileKey(file)) {
-                window.profileUrl = null
-                window.dirty = window.dirty || trashed
-            }
+        onProfileRemoved: file => {
+            if (window.profileUrl === profileKey(file))
+                window.openMain()
         }
     }
 
@@ -401,9 +464,9 @@ ApplicationWindow {
 
                                 function choose() {
                                     profilesPopup.close()
+                                    // Choosing the current profile again reapplies it.
                                     const url = modelData.url
-                                    if (!editing || (url === "" && (window.dirty || window.macroChanged)))
-                                        window.requestDiscard(url ? "select" : "reset", url)
+                                    window.requestDiscard(url ? "select" : "reset", url)
                                 }
 
                                 ItemDelegate {
@@ -455,8 +518,49 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: window.palette.mid
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            WorkbenchButton {
+                                objectName: "openProfileButton"
+                                Layout.fillWidth: true
+                                text: "Open / import…"
+                                onClicked: {
+                                    profilesPopup.close()
+                                    window.requestDiscard("open")
+                                }
+                            }
+                            WorkbenchButton {
+                                objectName: "addFolderButton"
+                                Layout.fillWidth: true
+                                text: "Add folder…"
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 450
+                                ToolTip.text: "List every Tanto profile in a folder."
+                                onClicked: {
+                                    profilesPopup.close()
+                                    editor.chooseFile("folder")
+                                }
+                            }
+                        }
                     }
                 }
+            }
+            WorkbenchButton {
+                objectName: "saveProfileButton"
+                text: "Save profile…"
+                highlighted: window.dirty
+                enabled: !editor.busy && !window.macroChanged
+                ToolTip.visible: hovered
+                ToolTip.delay: 450
+                ToolTip.text: "Save these settings to a profile file on this computer."
+                onClicked: editor.chooseFile("save")
             }
 
             Rectangle {
@@ -511,10 +615,7 @@ ApplicationWindow {
                 ToolTip.delay: 450
                 ToolTip.text: Accessible.name
                 enabled: !editor.busy
-                onClicked: {
-                    window.cancelLiveQueue()
-                    editor.refresh()
-                }
+                onClicked: editor.refresh()
             }
         }
 
@@ -636,7 +737,7 @@ ApplicationWindow {
                                 Layout.leftMargin: 34
                                 Layout.bottomMargin: 8
                                 label: "Macro"
-                                help: "Attach a saved sequence of key presses or clicks to this button in the profile."
+                                help: "Records the macro for this button in the profile only. The mouse cannot run it yet."
                                 labelWidth: 45
                                 choices: ["None"].concat(window.profile.macros.map(entry => entry.name))
                                 selection: Math.max(0, choices.indexOf(window.profile.macro_bindings[buttonRow.controlIndex]))
@@ -851,40 +952,6 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.topMargin: 3
-                Layout.bottomMargin: 3
-                spacing: 4
-
-                WorkbenchButton {
-                    text: "Open / import…"
-                    flat: true
-                    enabled: !editor.busy
-                    onClicked: window.requestDiscard("open")
-                }
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 18
-                    color: window.palette.mid
-                }
-                WorkbenchButton {
-                    text: "Add folder…"
-                    flat: true
-                    enabled: !editor.busy
-                    onClicked: editor.chooseFile("folder")
-                }
-                Item {
-                    Layout.fillWidth: true
-                }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: window.palette.mid
-            }
-            RowLayout {
-                Layout.fillWidth: true
                 Layout.leftMargin: 24
                 Layout.rightMargin: 20
                 Layout.topMargin: 14
@@ -902,15 +969,16 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        text: "Editing " + window.profileName + " · Local profile"
+                        text: "Editing " + window.profileName
                             + (window.dirty || window.macroChanged ? " · Unsaved" : "")
+                            + (window.mouseOutdated ? " · Not applied to mouse" : "")
                     }
                     Label {
                         visible: text.length > 0
                         Layout.fillWidth: true
                         color: window.palette.midlight
                         textFormat: Text.PlainText
-                        text: window.liveQueue.length > 0 && !editor.liveWriting
+                        text: window.liveQueue.length > 0 && !window.mouseOutdated && !editor.busy
                             ? "Waiting to apply changes…" : editor.status
                         wrapMode: Text.Wrap
                     }
@@ -928,34 +996,16 @@ ApplicationWindow {
                     Layout.preferredWidth: 24
                     Layout.preferredHeight: 24
                 }
-                CheckBox {
-                    id: liveApply
-                    objectName: "liveApply"
-                    text: "Live apply"
-                    checked: true
-                    enabled: window.selectedDevice?.writable === true
-                    Accessible.description: "Send each edited settings block automatically. Turn off to edit locally."
+                WorkbenchButton {
+                    objectName: "retryApply"
+                    visible: window.mouseOutdated && window.canWrite
+                    text: "Apply now"
+                    highlighted: true
+                    enabled: !editor.busy
                     ToolTip.visible: hovered
                     ToolTip.delay: 450
-                    ToolTip.text: Accessible.description
-                    onToggled: {
-                        if (!checked)
-                            window.cancelLiveQueue()
-                    }
-                }
-                WorkbenchButton {
-                    text: "Save profile…"
-                    enabled: !editor.busy && !window.macroChanged
-                    onClicked: editor.chooseFile("save")
-                }
-                WorkbenchButton {
-                    text: editor.isDemo() ? "Simulate save…" : "Save to mouse…"
-                    highlighted: true
-                    enabled: !editor.busy && !window.macroChanged && window.selectedDevice?.writable === true
-                    onClicked: {
-                        if (editor.prepare(devicePicker.currentIndex, window.serialise()))
-                            applyDialog.open()
-                    }
+                    ToolTip.text: "Send the settings that have not reached the mouse yet."
+                    onClicked: window.resumeLiveQueue()
                 }
             }
         }
@@ -963,10 +1013,12 @@ ApplicationWindow {
 
     Dialog {
         id: removeProfileDialog
+        objectName: "removeProfileDialog"
         property var entry: null
+        readonly property bool inUse: entry !== null && entry.url === window.profileUrl
         anchors.centerIn: parent
         width: Math.min(window.width - 80, 460)
-        title: "Remove profile?"
+        title: inUse ? "This profile is in use" : "Remove profile?"
         modal: true
 
         function remove(trash) {
@@ -981,6 +1033,15 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             spacing: 12
 
+            Label {
+                visible: removeProfileDialog.inUse
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.weight: Font.DemiBold
+                text: "“" + (removeProfileDialog.entry?.name ?? "") + "” is the active profile. If you remove it, Main will be applied to the mouse instead."
+                    + (window.dirty || window.macroChanged ? " Your unsaved edits will be lost." : "")
+            }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -1018,54 +1079,67 @@ ApplicationWindow {
     Dialog {
         id: discardDialog
         anchors.centerIn: parent
+        width: Math.min(window.width - 80, 430)
         title: "Discard unsaved edits?"
         modal: true
         standardButtons: Dialog.Discard | Dialog.Cancel
-        Label {
-            text: "This changes the editor only. It will not write to the mouse."
+        contentItem: Label {
+            text: window.discardAction === "close"
+                ? "Your edits are not saved to a profile file. The mouse keeps the settings already applied."
+                : "Your edits are not saved to a profile file. The profile you load next will replace them in the editor and on the mouse."
             wrapMode: Text.Wrap
-            width: 385
         }
         onDiscarded: {
             close()
             window.runDiscard(window.discardAction, window.discardProfileUrl)
         }
+        onClosed: Qt.callLater(window.flushLiveQueue)
     }
 
-    Dialog {
-        id: applyDialog
-        anchors.centerIn: parent
-        width: Math.min(window.width - 80, 460)
-        title: editor.isDemo() ? "Simulate a profile write?" : "Write this profile to the mouse?"
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+    Popup {
+        id: notice
+        objectName: "notice"
+        property string message: ""
+        property bool warning: false
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
+        y: 74
+        width: Math.min(noticeText.implicitWidth + leftPadding + rightPadding, parent.width - 80, 620)
+        padding: 14
+        leftPadding: 18
+        rightPadding: 18
+        closePolicy: Popup.NoAutoClose
 
+        function show(text, isWarning) {
+            message = text
+            warning = isWarning
+            open()
+            noticeTimer.restart()
+        }
+
+        background: Rectangle {
+            radius: 7
+            color: notice.warning ? "#3a3023" : window.selectionSurface
+            border.color: notice.warning ? "#e0b36a" : window.palette.highlight
+        }
         contentItem: Label {
-            text: {
-                if (editor.isDemo())
-                    return "Validate all four reports without sending anything to a mouse."
-                const limited = window.selectedDevice?.limited_write === true
-                const settings = limited ? "DPI, polling and button settings" : "DPI, power, polling and button settings"
-                const scope = "This replaces " + settings + " on " + devicePicker.currentText + ", even if unchanged."
-                const note = limited
-                    ? "\n\nPower and debounce are not sent. The DPI report uses Main’s angle snapping and jitter settings."
-                    : ""
-                return scope + note + "\n\nUnset values use Main, not current mouse settings. A failed transfer can leave a partial update."
-            }
+            id: noticeText
+            text: notice.message
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+
+            TapHandler {
+                onTapped: notice.close()
+            }
         }
 
-        onOpened: {
-            standardButton(Dialog.Ok).text = editor.isDemo() ? "Simulate" : "Write profile"
-            standardButton(Dialog.Cancel).forceActiveFocus()
+        Timer {
+            id: noticeTimer
+            interval: notice.warning ? 9000 : 4000
+            onTriggered: notice.close()
         }
-        onAccepted: {
-            window.cancelLiveQueue()
-            editor.applyPrepared()
-        }
-        onRejected: editor.cancelPrepared()
-        onClosed: Qt.callLater(window.flushLiveQueue)
     }
 
     Dialog {
@@ -1082,7 +1156,7 @@ ApplicationWindow {
             enabled: !editor.busy
 
             Label {
-                text: "Macros are stored in the local profile, not sent to the mouse."
+                text: "Macros are only stored in the profile file. They are not sent to the mouse, and this app does not play them, so a button set to Macro will not run one yet."
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }

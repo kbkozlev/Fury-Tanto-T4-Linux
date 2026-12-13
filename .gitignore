@@ -1,6 +1,8 @@
 /target/
+/dist/
 /reference/
 .qmlls.ini
+/TASKS.md
 
 /debian/.debhelper/
 /debian/debhelper-build-stamp
