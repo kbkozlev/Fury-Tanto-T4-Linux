@@ -101,6 +101,10 @@ the top bar. Click a numbered control on the mouse diagram to open its
 assignment menu. The right-hand panels hold DPI, polling rate, power, and sensor
 controls.
 
+- Button actions are grouped into submenus: Main functions, Scroll wheel, DPI,
+  Shortcuts, Media, Browser and Applications. A check mark shows the current
+  action and its submenu. A button that a profile leaves unset shows the Main
+  action it uses.
 - Buttons can send ready-made shortcuts such as **Copy (Ctrl+C)**, or a
   **Custom shortcut** with any of Ctrl, Shift, Alt and Meta plus one key. What a
   shortcut does depends on your desktop. The packets come from the Windows app

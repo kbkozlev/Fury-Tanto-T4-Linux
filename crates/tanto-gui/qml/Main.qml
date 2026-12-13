@@ -154,7 +154,7 @@ ApplicationWindow {
             if (rowTop < viewport.contentY || rowTop + row.height > viewport.contentY + viewport.height)
                 viewport.contentY = Math.max(0, Math.min(rowTop, viewport.contentHeight - viewport.height))
             row.picker.forceActiveFocus()
-            row.picker.popup.open()
+            row.picker.openMenu()
         }
     }
 
@@ -255,33 +255,16 @@ ApplicationWindow {
         }, 0x04)
     }
 
+    // Unset buttons are written with Main's action, so show that one.
     function actionCode(index) {
-        if (index < 4)
-            return profile.other_actions[index]
-        return index === 4 ? profile.forward_action : profile.back_action
+        const read = source => index < 4 ? source.other_actions[index]
+            : index === 4 ? source.forward_action : source.back_action
+        return read(profile) ?? read(mainPreset)
     }
 
-    function actionOptions(code) {
-        const options = [
-            {
-                code: -1,
-                label: "Not set"
-            }
-        ]
-        for (const action of controls.actions) {
-            if (action.writable || action.code === 17 || action.code === code) {
-                options.push({
-                    code: action.code,
-                    label: action.label + (action.writable ? "" : " · local only")
-                })
-            }
-        }
-        if (code !== null && !options.some(action => action.code === code))
-            options.push({
-                code: code,
-                label: "Imported action " + code + " · local only"
-            })
-        return options
+    function actionLabel(code) {
+        const action = controls.actions.find(entry => entry.code === code)
+        return (action?.label ?? "Imported action " + code) + (action?.writable ? "" : " · local only")
     }
 
     // Unset buttons are written with Main's action.
@@ -294,7 +277,7 @@ ApplicationWindow {
 
     function keepsLeftClick(index, action) {
         const updated = JSON.parse(serialise())
-        writeAction(updated, index, action < 0 ? null : action)
+        writeAction(updated, index, action)
         // Do not block repairs to an imported profile that already has none.
         if (hasLeftClick(updated) || !hasLeftClick(profile))
             return true
@@ -342,7 +325,7 @@ ApplicationWindow {
             return
         }
         edit(updated => {
-            writeAction(updated, index, action < 0 ? null : action)
+            writeAction(updated, index, action)
         }, 0x08)
     }
 
@@ -750,37 +733,15 @@ ApplicationWindow {
                                     elide: Text.ElideRight
                                     color: buttonRow.selected ? window.palette.highlight : window.palette.windowText
                                 }
-                                WorkbenchCombo {
+                                ActionPicker {
                                     id: actionPicker
                                     objectName: "buttonAssignment" + buttonRow.controlIndex
-                                    readonly property int action: window.actionCode(buttonRow.controlIndex) ?? -1
-                                    readonly property var options: window.actionOptions(action)
+                                    controlIndex: buttonRow.controlIndex
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 86
                                     Layout.preferredWidth: 127
-                                    Accessible.name: buttonRow.name + " action"
+                                    Accessible.name: buttonRow.name + " action: " + text
                                     Accessible.description: "Choose what this mouse button does."
-                                    ToolTip.visible: hovered && !popup.visible
-                                    ToolTip.delay: 450
-                                    ToolTip.text: currentText
-                                    model: options
-                                    textRole: "label"
-                                    valueRole: "code"
-                                    currentIndex: options.findIndex(option => option.code === action)
-                                    popup.width: Math.max(width, 265)
-                                    onActiveFocusChanged: {
-                                        if (activeFocus)
-                                            window.selectedButton = buttonRow.controlIndex
-                                    }
-                                    onPressedChanged: {
-                                        if (pressed)
-                                            window.selectedButton = buttonRow.controlIndex
-                                    }
-                                    onActivated: {
-                                        window.setAction(buttonRow.controlIndex, currentValue)
-                                        // Show the stored action again if the choice was refused or is pending.
-                                        currentIndex = Qt.binding(() => options.findIndex(option => option.code === action))
-                                    }
                                 }
                             }
 
@@ -1478,6 +1439,183 @@ ApplicationWindow {
                 : combo.flat ? "transparent" : window.buttonOutline
             border.width: combo.activeFocus ? 2 : 1
         }
+    }
+
+    component ActionPicker: Button {
+        id: picker
+        required property int controlIndex
+        readonly property bool menuOpen: actionMenu.visible && actionMenu.buttonIndex === controlIndex
+        implicitHeight: 36
+        leftPadding: 10
+        rightPadding: 28
+        hoverEnabled: true
+        text: window.actionLabel(window.actionCode(controlIndex))
+        ToolTip.visible: hovered && !menuOpen
+        ToolTip.delay: 450
+        ToolTip.text: text
+
+        function openMenu() {
+            window.selectedButton = controlIndex
+            actionMenu.buttonIndex = controlIndex
+            actionMenu.popup(picker, 0, height)
+            actionMenu.selectCurrent()
+        }
+
+        onClicked: menuOpen ? actionMenu.close() : openMenu()
+        onActiveFocusChanged: {
+            if (activeFocus)
+                window.selectedButton = controlIndex
+        }
+        Keys.onReturnPressed: openMenu()
+        Keys.onEnterPressed: openMenu()
+        Keys.onDownPressed: openMenu()
+
+        contentItem: Label {
+            text: picker.text
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            color: picker.enabled ? window.palette.buttonText : window.palette.disabled.buttonText
+        }
+        indicator: Label {
+            x: picker.width - width - 10
+            y: (picker.height - height) / 2
+            text: "▾"
+            color: window.palette.midlight
+        }
+        background: Rectangle {
+            radius: 5
+            color: picker.hovered || picker.down || picker.menuOpen ? window.palette.alternateBase : window.palette.button
+            border.color: picker.activeFocus || picker.menuOpen ? window.palette.highlight : window.buttonOutline
+            border.width: picker.activeFocus ? 2 : 1
+        }
+    }
+
+    // Marks the current action and the submenu that contains it.
+    component ActionMenuItem: MenuItem {
+        id: menuItem
+        property int code: -1
+        property bool listed: true
+        readonly property bool current: subMenu ? subMenu.current === true : code === actionMenu.action
+        visible: listed
+        implicitHeight: listed ? 30 : 0
+        height: implicitHeight
+        leftPadding: 8
+        rightPadding: subMenu ? 28 : 14
+        Accessible.name: text + (current ? ", current" : "")
+        onTriggered: {
+            if (!subMenu)
+                window.setAction(actionMenu.buttonIndex, code)
+        }
+
+        contentItem: Label {
+            leftPadding: 20
+            text: menuItem.text
+            textFormat: Text.PlainText
+            verticalAlignment: Text.AlignVCenter
+            font.weight: menuItem.current ? Font.DemiBold : Font.Normal
+            color: menuItem.highlighted ? window.palette.highlightedText
+                : menuItem.current ? window.palette.highlight : window.palette.windowText
+
+            Label {
+                visible: menuItem.current
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: "✓"
+                color: parent.color
+            }
+        }
+    }
+
+    component ActionSeparator: MenuSeparator {
+        contentItem: Rectangle {
+            implicitHeight: 1
+            color: window.palette.mid
+        }
+    }
+
+    component ActionMenu: Menu {
+        // Fit the widest entry; Menu itself keeps a fixed width.
+        width: {
+            let widest = 190
+            for (let index = 0; index < count; ++index) {
+                const item = itemAt(index)
+                if (item && item.listed !== false)
+                    widest = Math.max(widest, item.implicitWidth)
+            }
+            return Math.ceil(widest) + leftPadding + rightPadding
+        }
+        padding: 1
+        background: Rectangle {
+            color: window.palette.base
+            border.color: window.buttonOutline
+        }
+    }
+
+    component ActionSubmenu: ActionMenu {
+        id: submenu
+        required property var groups
+        readonly property bool current: groups.some(group => group.some(entry => entry.code === actionMenu.action))
+
+        Component.onCompleted: {
+            groups.forEach((group, index) => {
+                if (index > 0)
+                    addItem(actionSeparator.createObject(contentItem))
+                for (const entry of group)
+                    addItem(actionEntry.createObject(contentItem, {
+                        code: entry.code,
+                        text: entry.label ?? window.actionLabel(entry.code)
+                    }))
+            })
+        }
+    }
+
+    Component {
+        id: actionSeparator
+        ActionSeparator {}
+    }
+    Component {
+        id: actionEntry
+        ActionMenuItem {
+            // Actions that cannot be sent yet are only listed while a profile uses them.
+            listed: current || window.controls.actions.find(action => action.code === code).writable
+        }
+    }
+    Component {
+        id: actionSubmenu
+        ActionSubmenu {}
+    }
+
+    ActionMenu {
+        id: actionMenu
+        objectName: "actionMenu"
+        property int buttonIndex: 0
+        readonly property int action: window.actionCode(buttonIndex)
+        // The picker that opened the menu closes it itself.
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        delegate: ActionMenuItem {}
+
+        function selectCurrent() {
+            for (let index = 0; index < count; ++index) {
+                if (itemAt(index).current === true)
+                    currentIndex = index
+            }
+        }
+
+        ActionSeparator {}
+        ActionMenuItem {
+            code: 17
+            text: window.actionLabel(code)
+        }
+        ActionMenuItem {
+            code: 0
+            text: window.actionLabel(code)
+        }
+
+        Component.onCompleted: window.controls.menu.forEach((entry, index) => insertMenu(index, actionSubmenu.createObject(actionMenu, {
+            title: entry.title,
+            groups: entry.groups
+        })))
     }
 
     component NumericSetting: RowLayout {

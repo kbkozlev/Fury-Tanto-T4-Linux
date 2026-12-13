@@ -61,7 +61,7 @@ pub const ACTIONS: &[(u8, &str, Option<[u8; 3]>)] = &[
     (0x0d, "Wheel tilt left", Some([0x0b, 0, 0])),
     (0x0e, "Wheel tilt right", Some([0x0c, 0, 0])),
     (0x10, "Custom shortcut…", None),
-    (0x11, "Macro (not attached)", None),
+    (0x11, "Macro", None),
     (0x16, "Temporary DPI (parameters not imported)", None),
     (0x20, "Cut (Ctrl+X)", Some([0x11, 0x01, 0x1b])),
     (0x21, "Copy (Ctrl+C)", Some([0x11, 0x01, 0x06])),

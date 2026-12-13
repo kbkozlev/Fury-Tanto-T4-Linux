@@ -132,23 +132,138 @@ impl Default for EditorRust {
     }
 }
 
+/// A submenu's title and its groups of entries, split by separators.
+type Submenu = (&'static str, &'static [&'static [MenuEntry]]);
+/// Action code, and a shorter label where the submenu already gives the context.
+type MenuEntry = (u8, Option<&'static str>);
+
+/// Submenus for choosing a button action. Macro and Disabled are not in a
+/// submenu; the menu itself adds them.
+const ACTION_MENU: &[Submenu] = &[
+    (
+        "Main functions",
+        &[&[
+            (0x01, None),
+            (0x02, None),
+            (0x03, None),
+            (0x09, None),
+            (0x0a, None),
+            (0x04, None),
+            (0x05, None),
+        ]],
+    ),
+    (
+        "Scroll wheel",
+        &[&[
+            (0x0b, None),
+            (0x0c, None),
+            (0x0d, Some("Tilt left")),
+            (0x0e, Some("Tilt right")),
+        ]],
+    ),
+    (
+        "DPI",
+        &[&[(0x06, None), (0x07, None), (0x08, None), (0x16, None)]],
+    ),
+    (
+        "Shortcuts",
+        &[
+            &[(0x10, None)],
+            &[
+                (0x20, None),
+                (0x21, None),
+                (0x22, None),
+                (0x27, None),
+                (0x26, None),
+                (0x28, None),
+                (0x25, None),
+            ],
+            &[(0x23, None), (0x24, None), (0x29, None)],
+            &[
+                (0x2b, None),
+                (0x2a, None),
+                (0x2c, None),
+                (0x2e, None),
+                (0x32, None),
+                (0x2d, None),
+            ],
+        ],
+    ),
+    (
+        "Media",
+        &[&[
+            (0x41, None),
+            (0x43, None),
+            (0x44, None),
+            (0x42, Some("Stop")),
+            (0x45, None),
+            (0x46, None),
+            (0x47, None),
+        ]],
+    ),
+    (
+        "Browser",
+        &[&[
+            (0x53, Some("Back")),
+            (0x52, Some("Forward")),
+            (0x55, Some("Refresh")),
+            (0x54, Some("Stop loading")),
+            (0x50, Some("Home")),
+            (0x56, Some("Search")),
+            (0x51, Some("Bookmarks (Ctrl+Shift+O)")),
+        ]],
+    ),
+    (
+        "Applications",
+        &[&[
+            (0x59, Some("File manager")),
+            (0x58, Some("Calculator")),
+            (0x57, Some("Email")),
+            (0x40, Some("Media player")),
+        ]],
+    ),
+];
+
+fn controls_json() -> String {
+    let keys: Vec<_> = SHORTCUT_KEYS
+        .iter()
+        .map(|(code, label)| json!({"code": code, "label": label}))
+        .collect();
+    let actions: Vec<_> = ACTIONS
+        .iter()
+        .map(|(id, label, wire)| {
+            json!({
+                "code": id,
+                "label": label,
+                "writable": wire.is_some() || *id == CUSTOM_SHORTCUT,
+            })
+        })
+        .collect();
+    let menu: Vec<_> = ACTION_MENU
+        .iter()
+        .map(|(title, groups)| {
+            let groups: Vec<Vec<_>> = groups
+                .iter()
+                .map(|group| {
+                    group
+                        .iter()
+                        .map(|(code, label)| json!({"code": code, "label": label}))
+                        .collect()
+                })
+                .collect();
+            json!({"title": title, "groups": groups})
+        })
+        .collect();
+    json!({"buttons": BUTTON_NAMES, "actions": actions, "menu": menu, "keys": keys}).to_string()
+}
+
 impl ffi::Editor {
     fn main_profile(&self) -> QString {
         QString::from(&Profile::main().to_json().expect("valid Main preset"))
     }
 
     fn controls(&self) -> QString {
-        let keys: Vec<_> = SHORTCUT_KEYS
-            .iter()
-            .map(|(code, label)| json!({"code": code, "label": label}))
-            .collect();
-        let actions: Vec<_> = ACTIONS
-            .iter()
-            .map(
-                |(id, label, wire)| json!({"code": id, "label": label, "writable": wire.is_some() || *id == CUSTOM_SHORTCUT}),
-            )
-            .collect();
-        QString::from(&json!({"buttons": BUTTON_NAMES, "actions": actions, "keys": keys}).to_string())
+        QString::from(&controls_json())
     }
 
     fn is_demo(&self) -> bool {
@@ -628,4 +743,22 @@ fn parse_events(text: &str) -> Result<Vec<MacroEvent>, String> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_menu_lists_every_action_once() {
+        let mut listed: Vec<u8> = ACTION_MENU
+            .iter()
+            .flat_map(|(_, groups)| groups.iter().copied().flatten())
+            .map(|(code, _)| *code)
+            .chain([0x00, 0x11])
+            .collect();
+        listed.sort_unstable();
+        let actions: Vec<u8> = ACTIONS.iter().map(|action| action.0).collect();
+        assert_eq!(listed, actions);
+    }
 }
