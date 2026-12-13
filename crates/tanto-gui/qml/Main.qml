@@ -154,7 +154,7 @@ ApplicationWindow {
             if (rowTop < viewport.contentY || rowTop + row.height > viewport.contentY + viewport.height)
                 viewport.contentY = Math.max(0, Math.min(rowTop, viewport.contentHeight - viewport.height))
             row.picker.forceActiveFocus()
-            row.picker.popup.open()
+            row.picker.openMenu()
         }
     }
 
@@ -255,46 +255,77 @@ ApplicationWindow {
         }, 0x04)
     }
 
+    // Unset buttons are written with Main's action, so show that one.
     function actionCode(index) {
-        if (index < 4)
-            return profile.other_actions[index]
-        return index === 4 ? profile.forward_action : profile.back_action
+        const read = source => index < 4 ? source.other_actions[index]
+            : index === 4 ? source.forward_action : source.back_action
+        return read(profile) ?? read(mainPreset)
     }
 
-    function actionOptions(code) {
-        const options = [
-            {
-                code: -1,
-                label: "Not set"
+    function actionLabel(code) {
+        const action = controls.actions.find(entry => entry.code === code)
+        return (action?.label ?? "Imported action " + code) + (action?.writable ? "" : " · local only")
+    }
+
+    // Unset buttons are written with Main's action.
+    function hasLeftClick(profileData) {
+        const preset = mainPreset
+        return profileData.other_actions.some((code, index) => (code ?? preset.other_actions[index]) === 1)
+            || (profileData.forward_action ?? preset.forward_action) === 1
+            || (profileData.back_action ?? preset.back_action) === 1
+    }
+
+    function keepsLeftClick(index, action) {
+        const updated = JSON.parse(serialise())
+        writeAction(updated, index, action)
+        // Do not block repairs to an imported profile that already has none.
+        if (hasLeftClick(updated) || !hasLeftClick(profile))
+            return true
+        notice.show("At least one button must be set to Left click. Assign it to another button first.", true)
+        return false
+    }
+
+    function writeAction(updated, index, code) {
+        if (index < 4)
+            updated.other_actions[index] = code
+        else if (index === 4)
+            updated.forward_action = code
+        else
+            updated.back_action = code
+        if (code !== 17)
+            updated.macro_bindings[index] = null
+        if (code !== 16)
+            updated.shortcuts[index] = null
+    }
+
+    function shortcutLabel(shortcut) {
+        if (!shortcut)
+            return "Choose keys…"
+        const names = ["Ctrl", "Shift", "Alt", "Meta"].filter((name, bit) => shortcut.modifiers & (1 << bit))
+        if (shortcut.key)
+            names.push(controls.keys.find(key => key.code === shortcut.key)?.label ?? "Key " + shortcut.key)
+        return names.join(" + ")
+    }
+
+    function setShortcut(index, modifiers, key) {
+        edit(updated => {
+            writeAction(updated, index, 16)
+            updated.shortcuts[index] = {
+                modifiers: modifiers,
+                key: key
             }
-        ]
-        for (const action of controls.actions) {
-            if (action.writable || action.code === 17 || action.code === code) {
-                options.push({
-                    code: action.code,
-                    label: action.label + (action.writable ? "" : " · local only")
-                })
-            }
-        }
-        if (code !== null && !options.some(action => action.code === code))
-            options.push({
-                code: code,
-                label: "Imported action " + code + " · local only"
-            })
-        return options
+        }, 0x08)
     }
 
     function setAction(index, action) {
+        if (!keepsLeftClick(index, action))
+            return
+        if (action === 16) {
+            shortcutDialog.edit(index)
+            return
+        }
         edit(updated => {
-            const code = action < 0 ? null : action
-            if (index < 4)
-                updated.other_actions[index] = code
-            else if (index === 4)
-                updated.forward_action = code
-            else
-                updated.back_action = code
-            if (code !== 17)
-                updated.macro_bindings[index] = null
+            writeAction(updated, index, action)
         }, 0x08)
     }
 
@@ -702,33 +733,38 @@ ApplicationWindow {
                                     elide: Text.ElideRight
                                     color: buttonRow.selected ? window.palette.highlight : window.palette.windowText
                                 }
-                                WorkbenchCombo {
+                                ActionPicker {
                                     id: actionPicker
                                     objectName: "buttonAssignment" + buttonRow.controlIndex
-                                    readonly property int action: window.actionCode(buttonRow.controlIndex) ?? -1
-                                    readonly property var options: window.actionOptions(action)
+                                    controlIndex: buttonRow.controlIndex
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 86
                                     Layout.preferredWidth: 127
-                                    Accessible.name: buttonRow.name + " action"
+                                    Accessible.name: buttonRow.name + " action: " + text
                                     Accessible.description: "Choose what this mouse button does."
-                                    ToolTip.visible: hovered && !popup.visible
+                                }
+                            }
+
+                            RowLayout {
+                                visible: window.actionCode(buttonRow.controlIndex) === 16
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 34
+                                Layout.bottomMargin: 8
+                                spacing: 7
+
+                                Label {
+                                    text: "Keys"
+                                    Layout.preferredWidth: 45
+                                }
+                                WorkbenchButton {
+                                    objectName: "shortcutKeys" + buttonRow.controlIndex
+                                    Layout.fillWidth: true
+                                    text: window.shortcutLabel(window.profile.shortcuts[buttonRow.controlIndex])
+                                    Accessible.name: buttonRow.name + " shortcut: " + text
+                                    ToolTip.visible: hovered
                                     ToolTip.delay: 450
-                                    ToolTip.text: currentText
-                                    model: options
-                                    textRole: "label"
-                                    valueRole: "code"
-                                    currentIndex: options.findIndex(option => option.code === action)
-                                    popup.width: Math.max(width, 265)
-                                    onActiveFocusChanged: {
-                                        if (activeFocus)
-                                            window.selectedButton = buttonRow.controlIndex
-                                    }
-                                    onPressedChanged: {
-                                        if (pressed)
-                                            window.selectedButton = buttonRow.controlIndex
-                                    }
-                                    onActivated: window.setAction(buttonRow.controlIndex, currentValue)
+                                    ToolTip.text: "Change the shortcut"
+                                    onClicked: shortcutDialog.edit(buttonRow.controlIndex)
                                 }
                             }
 
@@ -1077,6 +1113,111 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: shortcutDialog
+        objectName: "shortcutDialog"
+        property int controlIndex: 0
+        property int modifiers: 0
+        readonly property var keys: [
+            {
+                code: 0,
+                label: "No key"
+            }
+        ].concat(window.controls.keys)
+        readonly property int key: keys[keyPicker.currentIndex]?.code ?? 0
+        anchors.centerIn: parent
+        width: Math.min(window.width - 80, 430)
+        title: "Custom shortcut: " + window.controls.buttons[controlIndex]
+        modal: true
+
+        function edit(index) {
+            const current = window.profile.shortcuts[index]
+            controlIndex = index
+            modifiers = current?.modifiers ?? 0
+            keyPicker.currentIndex = Math.max(0, keys.findIndex(key => key.code === (current?.key ?? 0)))
+            open()
+        }
+
+        onOpened: keyPicker.forceActiveFocus()
+        onAccepted: window.setShortcut(controlIndex, modifiers, key)
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                spacing: 12
+                Repeater {
+                    model: ["Ctrl", "Shift", "Alt", "Meta"]
+                    CheckBox {
+                        id: modifierBox
+                        required property int index
+                        required property string modelData
+                        objectName: "shortcutModifier" + index
+                        text: modelData
+                        indicator: Rectangle {
+                            x: modifierBox.leftPadding
+                            y: (modifierBox.height - height) / 2
+                            width: 16
+                            height: 16
+                            radius: 3
+                            color: modifierBox.checked ? window.palette.highlight : window.palette.base
+                            border.color: modifierBox.checked || modifierBox.hovered || modifierBox.activeFocus
+                                ? window.palette.highlight : window.buttonOutline
+
+                            Label {
+                                anchors.centerIn: parent
+                                visible: modifierBox.checked
+                                text: "✓"
+                                color: window.palette.highlightedText
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                            }
+                        }
+                        checked: (shortcutDialog.modifiers & (1 << index)) !== 0
+                        onClicked: {
+                            shortcutDialog.modifiers ^= 1 << index
+                            checked = Qt.binding(() => (shortcutDialog.modifiers & (1 << index)) !== 0)
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: "Key"
+                }
+                WorkbenchCombo {
+                    id: keyPicker
+                    objectName: "shortcutKey"
+                    Layout.fillWidth: true
+                    Accessible.name: "Shortcut key"
+                    model: shortcutDialog.keys
+                    textRole: "label"
+                    popup.height: Math.min(popup.contentItem.implicitHeight + 2, 320)
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: palette.midlight
+                text: "Key names follow the US layout. With another keyboard layout, the key in the same position is sent. Meta is the Windows key."
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: "Cancel"
+                    onClicked: shortcutDialog.reject()
+                }
+                Button {
+                    objectName: "shortcutAccept"
+                    text: "Use shortcut"
+                    enabled: shortcutDialog.modifiers !== 0 || shortcutDialog.key !== 0
+                    onClicked: shortcutDialog.accept()
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: discardDialog
         anchors.centerIn: parent
         width: Math.min(window.width - 80, 430)
@@ -1298,6 +1439,183 @@ ApplicationWindow {
                 : combo.flat ? "transparent" : window.buttonOutline
             border.width: combo.activeFocus ? 2 : 1
         }
+    }
+
+    component ActionPicker: Button {
+        id: picker
+        required property int controlIndex
+        readonly property bool menuOpen: actionMenu.visible && actionMenu.buttonIndex === controlIndex
+        implicitHeight: 36
+        leftPadding: 10
+        rightPadding: 28
+        hoverEnabled: true
+        text: window.actionLabel(window.actionCode(controlIndex))
+        ToolTip.visible: hovered && !menuOpen
+        ToolTip.delay: 450
+        ToolTip.text: text
+
+        function openMenu() {
+            window.selectedButton = controlIndex
+            actionMenu.buttonIndex = controlIndex
+            actionMenu.popup(picker, 0, height)
+            actionMenu.selectCurrent()
+        }
+
+        onClicked: menuOpen ? actionMenu.close() : openMenu()
+        onActiveFocusChanged: {
+            if (activeFocus)
+                window.selectedButton = controlIndex
+        }
+        Keys.onReturnPressed: openMenu()
+        Keys.onEnterPressed: openMenu()
+        Keys.onDownPressed: openMenu()
+
+        contentItem: Label {
+            text: picker.text
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            color: picker.enabled ? window.palette.buttonText : window.palette.disabled.buttonText
+        }
+        indicator: Label {
+            x: picker.width - width - 10
+            y: (picker.height - height) / 2
+            text: "▾"
+            color: window.palette.midlight
+        }
+        background: Rectangle {
+            radius: 5
+            color: picker.hovered || picker.down || picker.menuOpen ? window.palette.alternateBase : window.palette.button
+            border.color: picker.activeFocus || picker.menuOpen ? window.palette.highlight : window.buttonOutline
+            border.width: picker.activeFocus ? 2 : 1
+        }
+    }
+
+    // Marks the current action and the submenu that contains it.
+    component ActionMenuItem: MenuItem {
+        id: menuItem
+        property int code: -1
+        property bool listed: true
+        readonly property bool current: subMenu ? subMenu.current === true : code === actionMenu.action
+        visible: listed
+        implicitHeight: listed ? 30 : 0
+        height: implicitHeight
+        leftPadding: 8
+        rightPadding: subMenu ? 28 : 14
+        Accessible.name: text + (current ? ", current" : "")
+        onTriggered: {
+            if (!subMenu)
+                window.setAction(actionMenu.buttonIndex, code)
+        }
+
+        contentItem: Label {
+            leftPadding: 20
+            text: menuItem.text
+            textFormat: Text.PlainText
+            verticalAlignment: Text.AlignVCenter
+            font.weight: menuItem.current ? Font.DemiBold : Font.Normal
+            color: menuItem.highlighted ? window.palette.highlightedText
+                : menuItem.current ? window.palette.highlight : window.palette.windowText
+
+            Label {
+                visible: menuItem.current
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                text: "✓"
+                color: parent.color
+            }
+        }
+    }
+
+    component ActionSeparator: MenuSeparator {
+        contentItem: Rectangle {
+            implicitHeight: 1
+            color: window.palette.mid
+        }
+    }
+
+    component ActionMenu: Menu {
+        // Fit the widest entry; Menu itself keeps a fixed width.
+        width: {
+            let widest = 190
+            for (let index = 0; index < count; ++index) {
+                const item = itemAt(index)
+                if (item && item.listed !== false)
+                    widest = Math.max(widest, item.implicitWidth)
+            }
+            return Math.ceil(widest) + leftPadding + rightPadding
+        }
+        padding: 1
+        background: Rectangle {
+            color: window.palette.base
+            border.color: window.buttonOutline
+        }
+    }
+
+    component ActionSubmenu: ActionMenu {
+        id: submenu
+        required property var groups
+        readonly property bool current: groups.some(group => group.some(entry => entry.code === actionMenu.action))
+
+        Component.onCompleted: {
+            groups.forEach((group, index) => {
+                if (index > 0)
+                    addItem(actionSeparator.createObject(contentItem))
+                for (const entry of group)
+                    addItem(actionEntry.createObject(contentItem, {
+                        code: entry.code,
+                        text: entry.label ?? window.actionLabel(entry.code)
+                    }))
+            })
+        }
+    }
+
+    Component {
+        id: actionSeparator
+        ActionSeparator {}
+    }
+    Component {
+        id: actionEntry
+        ActionMenuItem {
+            // Actions that cannot be sent yet are only listed while a profile uses them.
+            listed: current || window.controls.actions.find(action => action.code === code).writable
+        }
+    }
+    Component {
+        id: actionSubmenu
+        ActionSubmenu {}
+    }
+
+    ActionMenu {
+        id: actionMenu
+        objectName: "actionMenu"
+        property int buttonIndex: 0
+        readonly property int action: window.actionCode(buttonIndex)
+        // The picker that opened the menu closes it itself.
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        delegate: ActionMenuItem {}
+
+        function selectCurrent() {
+            for (let index = 0; index < count; ++index) {
+                if (itemAt(index).current === true)
+                    currentIndex = index
+            }
+        }
+
+        ActionSeparator {}
+        ActionMenuItem {
+            code: 17
+            text: window.actionLabel(code)
+        }
+        ActionMenuItem {
+            code: 0
+            text: window.actionLabel(code)
+        }
+
+        Component.onCompleted: window.controls.menu.forEach((entry, index) => insertMenu(index, actionSubmenu.createObject(actionMenu, {
+            title: entry.title,
+            groups: entry.groups
+        })))
     }
 
     component NumericSetting: RowLayout {

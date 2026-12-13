@@ -1,3 +1,4 @@
+use crate::templates::SHORTCUT_KEYS;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
@@ -55,6 +56,29 @@ impl Macro {
     }
 }
 
+/// The profile action that sends a button's own [`Shortcut`].
+pub const CUSTOM_SHORTCUT: u8 = 0x10;
+
+/// Keyboard modifiers and one key, both as HID usages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Shortcut {
+    /// Ctrl 1, Shift 2, Alt 4, Meta 8.
+    pub modifiers: u8,
+    /// Zero sends the modifiers alone.
+    pub key: u8,
+}
+
+impl Shortcut {
+    fn is_valid(self) -> bool {
+        self.modifiers <= 0x0f
+            && if self.key == 0 {
+                self.modifiers != 0
+            } else {
+                SHORTCUT_KEYS.iter().any(|(code, _)| *code == self.key)
+            }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Profile {
     pub stages: [DpiStage; DPI_STAGE_COUNT],
@@ -69,6 +93,9 @@ pub struct Profile {
     pub macros: Vec<Macro>,
     #[serde(default)]
     pub macro_bindings: [Option<String>; 6],
+    /// Keys for buttons set to [`CUSTOM_SHORTCUT`].
+    #[serde(default)]
+    pub shortcuts: [Option<Shortcut>; 6],
     pub polling_hz: Option<u16>,
 }
 
@@ -169,6 +196,13 @@ impl Profile {
                 if action != Some(0x11) || !names.contains(name.as_str()) {
                     return Err("A button refers to an unavailable macro.".into());
                 }
+            }
+        }
+        for (action, shortcut) in self.button_actions().into_iter().zip(self.shortcuts) {
+            if shortcut
+                .is_some_and(|shortcut| action != Some(CUSTOM_SHORTCUT) || !shortcut.is_valid())
+            {
+                return Err("A button has an invalid custom shortcut.".into());
             }
         }
         Ok(())
@@ -291,6 +325,15 @@ impl Profile {
             angle_snapping: Some(angle == 1),
         };
         for (index, slot) in BUTTON_SLOTS.into_iter().enumerate() {
+            if actions[index] == Some(CUSTOM_SHORTCUT) {
+                let base = 0x9a0 + slot * 0x4f8;
+                let shortcut = Shortcut {
+                    modifiers: data[base + 7],
+                    key: data[base + 3],
+                };
+                // Keep the rest of the profile if this key is not supported.
+                profile.shortcuts[index] = Some(shortcut).filter(|keys| keys.is_valid());
+            }
             if actions[index] != Some(0x11) {
                 continue;
             }

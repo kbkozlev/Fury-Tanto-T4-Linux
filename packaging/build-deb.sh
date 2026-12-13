@@ -13,3 +13,6 @@ git archive HEAD | tar -x -C "$work/source"
 (cd "$work/source" && dpkg-buildpackage -us -uc -b)
 # The debug packages stay out of dist/.
 cp "$work"/fury-tanto-t4_*.deb dist/
+
+printf "\nPackage ready:\n"
+ls "$root"/dist/fury-tanto-t4_*.deb
