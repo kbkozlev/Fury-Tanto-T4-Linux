@@ -1,0 +1,110 @@
+name: Packages
+
+# Runs for releases only: pushing a version tag such as v1.2.0 builds and tests
+# both packages, then creates a draft GitHub release with them attached.
+# A manual run builds the packages without creating a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare package versions
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            packaging/check-version.sh "$GITHUB_REF_NAME"
+          else
+            packaging/check-version.sh
+          fi
+
+  rpm:
+    name: Fedora 45 RPM
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      # Git must be present before checkout so the build can use git archive.
+      - name: Install build tools
+        run: dnf -y install git-core rpm-build 'dnf-command(builddep)'
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: dnf -y builddep packaging/fury-tanto-t4.spec
+      - name: Build and test
+        run: |
+          git config --global --add safe.directory "$PWD"
+          packaging/build-rpm.sh
+      - name: Check that the package installs
+        run: |
+          dnf -y install ./dist/*.rpm
+          tantoctl --version
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software tanto-gui --smoke-test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fedora-rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  deb:
+    name: Debian 13 DEB
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: docker.io/library/debian:13
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # Git must be present before checkout so the build can use git archive.
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends ca-certificates git build-essential
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: apt-get -y build-dep --no-install-recommends ./
+      - name: Build and test
+        run: |
+          git config --global --add safe.directory "$PWD"
+          packaging/build-deb.sh
+      - name: Check that the package installs
+        run: |
+          apt-get -y install --no-install-recommends ./dist/*.deb
+          tantoctl --version
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software tanto-gui --smoke-test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debian-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [rpm, deb]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum -- *.rpm *.deb > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
+            --title "Fury Tanto T4 Linux $GITHUB_REF_NAME" -- *.rpm *.deb SHA256SUMS
