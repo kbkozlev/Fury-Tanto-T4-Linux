@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use tanto_driver::protocol::{PreparedProfile, Report};
+use tanto_driver::protocol::Report;
 
 #[cfg(all(feature = "hardware", target_os = "linux"))]
 use tanto_driver::linux;
@@ -45,25 +45,6 @@ impl Target {
             Self::Demo => false,
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => !device.supports_full_profile(),
-        }
-    }
-
-    pub fn write(&self, prepared: &PreparedProfile) -> Result<String, String> {
-        match self {
-            Self::Demo => Ok(format!(
-                "Demo: {} reports validated. No hardware was contacted.",
-                prepared.reports().len()
-            )),
-            #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => {
-                linux::apply(device, prepared).map_err(|error| error.to_string())?;
-                let reports = if device.supports_full_profile() {
-                    "DPI, Power, Polling, Buttons"
-                } else {
-                    "DPI, Polling, Buttons"
-                };
-                Ok(format!("Device acknowledged: {reports}. Stored settings were not read back."))
-            }
         }
     }
 

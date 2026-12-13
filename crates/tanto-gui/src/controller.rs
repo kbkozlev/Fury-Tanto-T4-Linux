@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{Macro, MacroEvent, Profile, import_windows_macro};
-use tanto_driver::protocol::{PreparedProfile, prepare_report};
+use tanto_driver::protocol::prepare_report;
 use tanto_driver::{ACTIONS, BUTTON_NAMES};
 
 #[cxx_qt::bridge]
@@ -64,17 +64,11 @@ mod ffi {
         #[qinvokable]
         fn remove_profile(self: Pin<&mut Editor>, url: &QUrl, trash: bool);
         #[qsignal]
-        fn profile_removed(self: Pin<&mut Editor>, file: &QUrl, trashed: bool);
-        #[qinvokable]
-        fn prepare(self: Pin<&mut Editor>, device_index: i32, data: &QString) -> bool;
-        #[qinvokable]
-        fn apply_prepared(self: Pin<&mut Editor>);
+        fn profile_removed(self: Pin<&mut Editor>, file: &QUrl);
         #[qinvokable]
         fn apply_live(self: Pin<&mut Editor>, device_index: i32, data: &QString, report_id: i32) -> bool;
         #[qsignal]
-        fn write_failed(self: Pin<&mut Editor>);
-        #[qinvokable]
-        fn cancel_prepared(self: Pin<&mut Editor>);
+        fn write_failed(self: Pin<&mut Editor>, message: &QString);
         #[qinvokable]
         fn import_macro(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QString;
         #[qinvokable]
@@ -113,7 +107,6 @@ pub struct EditorRust {
     dpi_monitor: Option<DpiMonitor>,
     demo: bool,
     targets: Vec<Option<Target>>,
-    prepared: Option<(Target, PreparedProfile)>,
     job: Option<Receiver<JobResult>>,
     library: ProfileLibrary,
 }
@@ -131,7 +124,6 @@ impl Default for EditorRust {
             dpi_monitor: None,
             demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
             targets: Vec::new(),
-            prepared: None,
             job: None,
             library: ProfileLibrary::new(),
         }
@@ -161,7 +153,6 @@ impl ffi::Editor {
         if self.rust().busy {
             return;
         }
-        self.as_mut().rust_mut().prepared = None;
         let demo = self.rust().demo;
         self.as_mut()
             .set_status(QString::from("Looking for Tanto T4 devices…"));
@@ -301,11 +292,12 @@ impl ffi::Editor {
                 self.as_mut().set_status(QString::from(&message));
             }
             Ok(JobResult::Write(result)) => {
-                if result.is_err() {
-                    self.as_mut().write_failed();
+                let failed = result.is_err();
+                let message = QString::from(&result.unwrap_or_else(|error| error));
+                self.as_mut().set_status(message.clone());
+                if failed {
+                    self.as_mut().write_failed(&message);
                 }
-                self.as_mut()
-                    .set_status(QString::from(&result.unwrap_or_else(|error| error)));
             }
             Ok(JobResult::File(picker, Ok(Some(Picked::File(path))))) => {
                 self.as_mut().set_status(QString::default());
@@ -337,11 +329,11 @@ impl ffi::Editor {
             Ok(JobResult::Trash(path, Ok(()))) => self.as_mut().finish_removal(&path, true),
             Ok(JobResult::Trash(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
             Err(_) => {
+                let message = QString::from("Operation ended unexpectedly.");
+                self.as_mut().set_status(message.clone());
                 if self.rust().live_writing {
-                    self.as_mut().write_failed();
+                    self.as_mut().write_failed(&message);
                 }
-                self.as_mut()
-                    .set_status(QString::from("Operation ended unexpectedly."));
             }
         }
         self.as_mut().set_busy(false);
@@ -355,7 +347,7 @@ impl ffi::Editor {
         });
         match result {
             Ok((path, profile)) => {
-                self.remember_profile(&path, "Profile loaded into the editor; mouse unchanged.");
+                self.remember_profile(&path, "Profile loaded.");
                 QString::from(&profile)
             }
             Err(error) => {
@@ -381,7 +373,7 @@ impl ffi::Editor {
         });
         match result {
             Ok(path) => {
-                self.remember_profile(&path, "Profile saved locally; mouse unchanged.");
+                self.remember_profile(&path, "Profile saved.");
                 file_url(&path.canonicalize().unwrap_or(path))
             }
             Err(error) => {
@@ -438,29 +430,7 @@ impl ffi::Editor {
             "Profile removed from the list. The file is unchanged."
         };
         self.as_mut().set_status(QString::from(status));
-        self.profile_removed(&file_url(path), trashed);
-    }
-
-    fn prepare(mut self: Pin<&mut Self>, device_index: i32, data: &QString) -> bool {
-        if self.rust().busy {
-            return false;
-        }
-        let target = self.write_target(device_index);
-        let result = target.and_then(|target| {
-            let prepared = PreparedProfile::new(&decode(data)?)?;
-            Ok((target, prepared))
-        });
-        match result {
-            Ok(prepared) => {
-                self.rust_mut().prepared = Some(prepared);
-                true
-            }
-            Err(error) => {
-                self.as_mut().rust_mut().prepared = None;
-                self.set_status(QString::from(&error));
-                false
-            }
-        }
+        self.profile_removed(&file_url(path));
     }
 
     fn write_target(&self, device_index: i32) -> Result<Target, String> {
@@ -477,7 +447,7 @@ impl ffi::Editor {
         data: &QString,
         report_id: i32,
     ) -> bool {
-        if self.rust().busy || self.rust().prepared.is_some() {
+        if self.rust().busy {
             return false;
         }
         let result = self.write_target(device_index).and_then(|target| {
@@ -518,21 +488,6 @@ impl ffi::Editor {
                 false
             }
         }
-    }
-
-    fn apply_prepared(mut self: Pin<&mut Self>) {
-        if self.rust().busy {
-            return;
-        }
-        if let Some((target, profile)) = self.as_mut().rust_mut().prepared.take() {
-            self.as_mut().set_live_dpi_stage(0);
-            self.as_mut().set_status(QString::from("Applying profile…"));
-            self.start_job(move || JobResult::Write(target.write(&profile)));
-        }
-    }
-
-    fn cancel_prepared(self: Pin<&mut Self>) {
-        self.rust_mut().prepared = None;
     }
 
     fn import_macro(self: Pin<&mut Self>, url: &QUrl, data: &QString) -> QString {

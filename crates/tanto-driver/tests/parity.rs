@@ -129,18 +129,21 @@ fn rejects_local_only_and_invalid_values_before_any_transport() {
     );
 
     profile.forward_action = None;
-    profile.advanced.lift_off_mm = Some(1);
-    assert!(
-        PreparedProfile::new(&profile)
-            .unwrap_err()
-            .contains("local only")
-    );
-
-    profile.advanced.lift_off_mm = None;
     profile.advanced.debounce_ms = Some(7);
     assert!(
         PreparedProfile::new(&profile)
             .unwrap_err()
             .contains("Debounce")
     );
+}
+
+#[test]
+fn lift_off_distance_does_not_block_or_change_the_reports() {
+    let mut profile = Profile::main();
+    let without = PreparedProfile::new(&profile).unwrap();
+    for distance in [1, 2] {
+        profile.advanced.lift_off_mm = Some(distance);
+        let with = PreparedProfile::new(&profile).unwrap();
+        assert_eq!(with.reports(), without.reports());
+    }
 }

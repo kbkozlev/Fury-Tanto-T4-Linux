@@ -107,12 +107,8 @@ impl PreparedProfile {
 }
 
 fn prepare_dpi(profile: &Profile) -> Result<Report, String> {
-    if profile.advanced.lift_off_mm.is_some() {
-        return Err(
-            "Lift-off distance is local only. Clear it before writing to the mouse.".into(),
-        );
-    }
-
+    // Lift-off distance is not encoded: its position in this report is unknown.
+    // Windows imports always carry a value, so it must not reject the block.
     // Keep the 52-byte wire layout; the spare slot stays disabled and untouched.
     let mut dpi = MAIN_DPI;
     if profile.stages.iter().any(|stage| stage.dpi.is_some()) {
