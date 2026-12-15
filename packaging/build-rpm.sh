@@ -3,7 +3,7 @@
 # Run on Fedora with the build dependencies from the spec installed.
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 spec=packaging/fury-tanto-t4.spec
 version=$(sed -n 's/^Version:[[:space:]]*//p' "$spec")

@@ -11,7 +11,7 @@ if [ $# -ne 3 ]; then
     sed -n '2,7s/^# \{0,1\}//p' "$0" >&2
     exit 2
 fi
-packages=$(CDPATH= cd -- "$1" && pwd)
+packages=$(CDPATH='' cd -- "$1" && pwd)
 url=${3%/}
 name=fury-tanto-t4
 suite=trixie
@@ -24,7 +24,7 @@ fi
 key=$keys
 
 mkdir "$2"
-site=$(CDPATH= cd -- "$2" && pwd)
+site=$(CDPATH='' cd -- "$2" && pwd)
 gpg --batch --armor --export "$key" > "$site/$name.asc"
 
 # APT
