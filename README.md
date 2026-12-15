@@ -125,6 +125,9 @@ controls.
   USB device. The light green outline shows that stage; the darker green
   outline shows the field being edited. A notification does not read the DPI
   value or change the local profile's startup stage.
+- Editing DPI settings keeps the mouse on the stage it is using. If the app does
+  not know that stage yet, the mouse switches to the stage you edit. Loading a
+  profile switches to the profile's startup stage.
 - Every change is applied to the mouse automatically after a short pause, and
   only the edited settings block is sent. Slider drags are grouped into a
   single write, and typed values are applied when the field is committed.

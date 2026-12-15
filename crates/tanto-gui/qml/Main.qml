@@ -56,6 +56,9 @@ ApplicationWindow {
     property bool applying: false
     property var rejectedBlocks: []
     property string applyingProfile: ""
+    // The stage the mouse is on, or 0 while unknown, and the stage edited last.
+    property int mouseStage: 0
+    property int editedStage: 0
     readonly property bool canWrite: selectedDevice?.writable === true
     readonly property bool mouseOutdated: liveQueue.length > 0 && (livePaused || !canWrite)
     property int activeSliders: 0
@@ -69,6 +72,7 @@ ApplicationWindow {
     onSelectedDeviceChanged: {
         // Do not write to a newly found device until the user asks for it.
         livePaused = liveQueue.length > 0
+        mouseStage = 0
         Qt.callLater(window.watchSelectedDpiDevice)
     }
 
@@ -80,8 +84,11 @@ ApplicationWindow {
             const report = liveQueue[0]
             liveQueue = liveQueue.slice(1)
             applying = true
-            if (editor.applyLive(devicePicker.currentIndex, serialise(), report)) {
+            const data = report === 0x04 ? dpiWriteData() : serialise()
+            if (editor.applyLive(devicePicker.currentIndex, data, report)) {
                 inFlightReport = report
+                if (report === 0x04)
+                    mouseStage = JSON.parse(data).active_stage ?? 0
                 return
             }
             // An unsupported block must not hold back the others.
@@ -89,6 +96,18 @@ ApplicationWindow {
         }
         if (applying)
             finishApplying()
+    }
+
+    // Every DPI write also selects a stage. Loading a profile selects its startup
+    // stage, but an edit must not move the mouse away from the stage in use.
+    function dpiWriteData() {
+        if (applyingProfile)
+            return serialise()
+        const data = JSON.parse(serialise())
+        const stage = [mouseStage, editedStage].find(number => number > 0 && data.stages[number - 1]?.enabled)
+        if (stage)
+            data.active_stage = stage
+        return JSON.stringify(data)
     }
 
     function finishApplying() {
@@ -127,6 +146,7 @@ ApplicationWindow {
         livePaused = false
         rejectedBlocks = []
         applyingProfile = profileName
+        editedStage = 0
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
@@ -240,6 +260,7 @@ ApplicationWindow {
         const previous = profile.stages[index]
         if (previous.dpi === dpi && previous.enabled === enabled)
             return
+        editedStage = index + 1
         edit(updated => {
             updated.stages[index] = {
                 dpi: dpi,
@@ -353,6 +374,10 @@ ApplicationWindow {
         id: editor
         onDevicesRefreshed: Qt.callLater(window.watchSelectedDpiDevice)
         onWriteFailed: message => window.liveWriteFailed(message)
+        onLiveDpiStageChanged: {
+            if (liveDpiStage > 0)
+                window.mouseStage = liveDpiStage
+        }
         onBusyChanged: {
             if (!busy)
                 Qt.callLater(window.flushLiveQueue)
@@ -883,6 +908,14 @@ ApplicationWindow {
                                 onClicked: window.edit(updated => updated.polling_hz = modelData, 0x06)
                             }
                         }
+                    }
+                    Label {
+                        visible: !window.canSetPolling
+                        Layout.fillWidth: true
+                        color: window.palette.midlight
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        text: "Not available over Bluetooth. Use the USB cable or the 2.4 GHz receiver to change it."
                     }
                 }
 

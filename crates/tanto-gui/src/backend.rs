@@ -172,23 +172,20 @@ fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) 
     for device in devices {
         let writable = device.supports_configuration();
         let (label, hint) = if writable {
-            (
-                "Bluetooth · connected",
-                "The polling rate can’t be changed over Bluetooth. Use the USB cable or the 2.4 GHz receiver for it.",
-            )
+            ("Bluetooth · connected", None)
         } else if device.connected {
             (
                 "Bluetooth · connected · discovery only",
-                "The Bluetooth settings service was not found. Reconnect the mouse, then refresh.",
+                Some("The Bluetooth settings service was not found. Reconnect the mouse, then refresh."),
             )
         } else {
             (
                 "Bluetooth · paired, disconnected",
-                "Switch the mouse to Bluetooth and wait until it connects, then refresh.",
+                Some("Switch the mouse to Bluetooth and wait until it connects, then refresh."),
             )
         };
         let battery = device.battery_percent;
         let target = writable.then_some(Target::Hardware(linux::Device::Bluetooth(device)));
-        result.push(label.into(), target, battery, Some(hint));
+        result.push(label.into(), target, battery, hint);
     }
 }
