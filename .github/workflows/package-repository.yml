@@ -1,0 +1,94 @@
+name: Package repository
+
+# Publishes the packages of all published releases as a signed APT and DNF
+# repository on GitHub Pages. Publishing a release starts it. It can also be run
+# by hand from the Actions tab.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # A release event runs on the tag, which may not deploy to Pages. Run the
+  # current version of this workflow on the default branch instead.
+  start:
+    name: Start on the default branch
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run package-repository.yml --ref "$BRANCH"
+
+  build:
+    name: Build the repository
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: docker.io/library/debian:13
+    permissions:
+      contents: read
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends \
+            apt-utils ca-certificates createrepo-c gh git gnupg rpm
+      - uses: actions/checkout@v7
+      - name: Download the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir packages
+          gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName --jq '.[].tagName' > tags
+          test -s tags
+          while read -r tag; do
+            gh release download "$tag" --dir "release/$tag"
+            (cd "release/$tag" && sha256sum --check --strict SHA256SUMS)
+            mv "release/$tag"/*.rpm "release/$tag"/*.deb packages/
+          done < tags
+      - name: Build and sign
+        env:
+          SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Add the PACKAGE_SIGNING_KEY secret first. See the README."
+            exit 1
+          fi
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          packaging/build-repository.sh packages site "$BASE_URL"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
