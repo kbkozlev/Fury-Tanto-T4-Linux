@@ -165,10 +165,11 @@ controls.
   device receipt and pause 500 ms between blocks. A failed transfer or a
   missing receipt stops the queue until you retry. A receipt is not a
   settings readback.
-- Paired Bluetooth devices are shown for discovery only.
-  Bluetooth battery is shown only when BlueZ supplies it for a connected mouse.
-  BlueZ discovery uses `busctl` when available. There is no stored-settings
-  readback in any mode.
+- **Bluetooth** takes the same DPI, power and button reports, through BlueZ. The
+  mouse must be paired and connected. The polling rate cannot be changed over
+  Bluetooth, so that control is turned off; use the cable or the receiver. The
+  live DPI stage and the battery level are shown for a connected mouse.
+- There is no stored-settings readback in any mode.
 
 For scripting, run `tantoctl --help` or use dry-run commands without hardware:
 
@@ -188,6 +189,8 @@ tantoctl watch-dpi --device /dev/hidrawN 30
 tantoctl polling 500 --device /dev/hidrawN --apply
 tantoctl profile apply main.json --device /dev/hidrawN --apply
 ```
+
+For a mouse connected over Bluetooth, use `--device bluetooth` instead of a node.
 
 The DPI watcher listens for a stage number, not a stored DPI value. The event
 format was confirmed on wired USB; the receiver listener recognizes the same
@@ -209,3 +212,7 @@ USB. The complete receiver write is based on the matching HID report sizes
 and Fury's Windows app using the same settings buffers for both modes.
 Power, debounce, and sensor changes over the receiver have not been verified
 on physical hardware in the Rust driver.
+
+Over Bluetooth, a DPI report sent by a test script was acknowledged by the mouse
+and changed the pointer speed. Live DPI stage messages were received too. Power
+and button reports have not been verified over Bluetooth yet.

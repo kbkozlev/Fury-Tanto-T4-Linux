@@ -1,6 +1,6 @@
 use crate::protocol::{
     LIMITED_RECEIVER_FEATURE_LENGTHS, PreparedProfile, Report, WIRED_FEATURE_LENGTHS,
-    decode_wired_dpi_stage, decode_write_receipt, polling_report,
+    decode_wired_dpi_stage, decode_write_receipt,
 };
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
@@ -73,6 +73,13 @@ impl UsbDevice {
     /// The interface advertises all four configuration reports at their expected lengths.
     pub fn supports_full_profile(&self) -> bool {
         self.target.as_ref().is_some_and(|target| target.full_profile)
+    }
+
+    pub(super) fn supports_report(&self, report_id: u8) -> bool {
+        self.target.as_ref().is_some_and(|target| {
+            let mut layout = target.feature_layout().iter();
+            layout.any(|(id, _)| *id == report_id)
+        })
     }
 
     fn configuration_target(&self) -> io::Result<&Target> {
@@ -357,7 +364,7 @@ impl fmt::Display for ApplyError {
         } else {
             write!(
                 out,
-                "Could not open the USB configuration interface; no reports sent: {}",
+                "Could not open the configuration interface; no reports sent: {}",
                 self.source
             )
         }
@@ -370,8 +377,19 @@ impl std::error::Error for ApplyError {
     }
 }
 
+impl ApplyError {
+    pub(super) fn before_write(source: io::Error) -> Self {
+        Self {
+            accepted: 0,
+            failed_report: None,
+            sent_without_confirmation: false,
+            source,
+        }
+    }
+}
+
 /// Apply a validated profile in order. Never retry a write after an error.
-pub fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
+pub(super) fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
     with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
 }
 
@@ -387,27 +405,12 @@ fn with_profile_reports<T>(
     }
 }
 
-/// Update only the polling rate without replacing the other settings blocks.
-pub fn set_polling(device: &UsbDevice, rate: u16) -> Result<(), String> {
-    let report = polling_report(rate)?;
-    apply_reports(device, &[report]).map_err(|error| error.to_string())
-}
+pub(super) const REPORT_INTERVAL: Duration = Duration::from_millis(500);
+pub(super) const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Apply one settings block and wait for its device receipt.
-pub fn apply_report(device: &UsbDevice, report: &Report) -> Result<(), ApplyError> {
-    apply_reports(device, std::slice::from_ref(report))
-}
-
-const REPORT_INTERVAL: Duration = Duration::from_millis(500);
-const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
-
-fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
-    let before_write = |source| ApplyError {
-        accepted: 0,
-        failed_report: None,
-        sent_without_confirmation: false,
-        source,
-    };
+/// Send settings blocks in order, waiting for the device receipt after each.
+pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
+    let before_write = ApplyError::before_write;
     let target = device.configuration_target().map_err(before_write)?;
     if reports.iter().any(|report| {
         let bytes = report.bytes();
@@ -509,12 +512,12 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
     }
 }
 
-enum ReportFailure {
+pub(super) enum ReportFailure {
     Transfer(io::Error),
     Receipt(io::Error),
 }
 
-fn send_reports(
+pub(super) fn send_reports(
     reports: &[Report],
     mut send: impl FnMut(&Report) -> Result<(), ReportFailure>,
 ) -> Result<(), ApplyError> {
@@ -532,10 +535,10 @@ fn send_reports(
 }
 
 /// A separate nonblocking, read-only handle for passive DPI-stage notifications.
-pub struct DpiMonitor(File);
+pub(super) struct UsbDpiMonitor(File);
 
-impl DpiMonitor {
-    pub fn open(device: &UsbDevice) -> io::Result<Self> {
+impl UsbDpiMonitor {
+    pub(super) fn open(device: &UsbDevice) -> io::Result<Self> {
         let file = device.configuration_target()?.open(device.mode, false)?;
         Ok(Self(file))
     }
@@ -552,7 +555,7 @@ impl DpiMonitor {
     }
 
     /// Drain queued notifications without blocking. Unrelated input is ignored.
-    pub fn latest_stage(&mut self) -> io::Result<Option<u8>> {
+    pub(super) fn latest_stage(&mut self) -> io::Result<Option<u8>> {
         let mut latest = None;
         // Bound each pass so an active input stream cannot starve the GUI.
         for _ in 0..64 {
@@ -569,12 +572,12 @@ impl DpiMonitor {
 }
 
 /// Listen for existing stage notifications without sending GET/SET_REPORT.
-pub fn watch_dpi(
+pub(super) fn watch_dpi(
     device: &UsbDevice,
     duration: Duration,
     mut stage_changed: impl FnMut(u8),
 ) -> io::Result<()> {
-    let mut monitor = DpiMonitor::open(device)?;
+    let mut monitor = UsbDpiMonitor::open(device)?;
     let start = Instant::now();
     loop {
         let remaining = duration.saturating_sub(start.elapsed());
@@ -708,7 +711,7 @@ mod tests {
 
         let (reader, writer) = UnixDatagram::pair().unwrap();
         reader.set_nonblocking(true).unwrap();
-        let mut monitor = DpiMonitor(File::from(OwnedFd::from(reader)));
+        let mut monitor = UsbDpiMonitor(File::from(OwnedFd::from(reader)));
         assert_eq!(monitor.latest_stage().unwrap(), None);
         for packet in [
             [3, 0x10, 0x10, 2, 0],

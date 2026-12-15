@@ -62,7 +62,7 @@ ApplicationWindow {
     readonly property var buttonOrder: [0, 1, 2, 4, 5, 3]
     property int selectedButton: 0
     readonly property var selectedDevice: devices[devicePicker.currentIndex] ?? null
-    readonly property bool receiverWrite: selectedDevice?.receiver_write === true
+    readonly property bool canSetPolling: selectedDevice?.polling_write !== false
     readonly property var batteryPercent: selectedDevice?.battery_percent ?? null
     readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
 
@@ -123,14 +123,14 @@ ApplicationWindow {
 
     function applyWholeProfile() {
         liveApplyTimer.stop()
-        liveQueue = [0x04, 0x05, 0x06, 0x08]
+        liveQueue = canSetPolling ? [0x04, 0x05, 0x06, 0x08] : [0x04, 0x05, 0x08]
         livePaused = false
         rejectedBlocks = []
         applyingProfile = profileName
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
-            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable or 2.4 GHz receiver."
+            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable, 2.4 GHz receiver or Bluetooth."
             notice.show(editor.status, true)
         }
     }
@@ -617,11 +617,7 @@ ApplicationWindow {
                 displayText: {
                     if (count === 0)
                         return editor.busy ? "Checking devices…" : "No device selected"
-                    if (editor.isDemo())
-                        return "Demo USB"
-                    if (!window.selectedDevice?.writable)
-                        return currentText
-                    return window.receiverWrite ? "2.4 GHz receiver" : "Wired USB"
+                    return window.selectedDevice?.connection ?? currentText
                 }
                 enabled: count > 0 && !editor.busy
                 ToolTip.visible: hovered && count > 0 && !popup.visible
@@ -876,6 +872,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: modelData + " Hz"
                                 checkable: true
+                                enabled: window.canSetPolling
                                 checked: (window.profile.polling_hz ?? 1000) === modelData
                                 highlighted: checked
                                 Accessible.description: "Sets how often the mouse sends updates to your computer."

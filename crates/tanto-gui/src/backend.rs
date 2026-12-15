@@ -20,7 +20,7 @@ impl DpiMonitor {
 pub enum Target {
     Demo,
     #[cfg(all(feature = "hardware", target_os = "linux"))]
-    Hardware(linux::UsbDevice),
+    Hardware(linux::Device),
 }
 
 impl Target {
@@ -32,20 +32,31 @@ impl Target {
         }
     }
 
-    fn is_receiver(&self) -> bool {
+    fn connection(&self) -> String {
         match self {
-            Self::Demo => false,
+            Self::Demo => "Demo USB".into(),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => device.mode == linux::UsbMode::Receiver,
+            Self::Hardware(linux::Device::Usb(device)) => device.mode.to_string(),
+            #[cfg(all(feature = "hardware", target_os = "linux"))]
+            Self::Hardware(linux::Device::Bluetooth(_)) => "Bluetooth".into(),
         }
     }
 
-    pub fn limited_write(&self) -> bool {
+    fn supports_report(&self, _report_id: u8) -> bool {
         match self {
-            Self::Demo => false,
+            Self::Demo => true,
             #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => !device.supports_full_profile(),
+            Self::Hardware(device) => device.supports_report(_report_id),
         }
+    }
+
+    /// A receiver that takes neither the power block nor the sensor settings.
+    pub fn limited_write(&self) -> bool {
+        !self.supports_report(0x05)
+    }
+
+    pub fn can_set_polling(&self) -> bool {
+        self.supports_report(0x06)
     }
 
     pub fn write_report(&self, report: &Report) -> Result<String, String> {
@@ -54,7 +65,7 @@ impl Target {
             Self::Demo => Ok(format!("Demo: {name} report validated. No hardware was contacted.")),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
-                linux::apply_report(device, report).map_err(|error| error.to_string())?;
+                device.apply_report(report).map_err(|error| error.to_string())?;
                 Ok(format!("Device acknowledged: {name}. Stored settings were not read back."))
             }
         }
@@ -79,7 +90,9 @@ impl Inventory {
         self.entries.push(json!({
             "label": label,
             "writable": target.is_some(),
-            "receiver_write": target.as_ref().is_some_and(Target::is_receiver),
+            "connection": target.as_ref().map(Target::connection),
+            // Without a writable device, the rate can still be edited in the profile.
+            "polling_write": target.as_ref().is_none_or(Target::can_set_polling),
             "limited_write": target.as_ref().is_some_and(Target::limited_write),
             "battery_percent": battery_percent,
             "write_hint": write_hint,
@@ -97,9 +110,23 @@ pub fn discover(demo: bool) -> Inventory {
 
     #[cfg(all(feature = "hardware", target_os = "linux"))]
     {
+        let bluetooth = linux::discover_bluetooth().unwrap_or_else(|error| {
+            result.notes.push(error);
+            Vec::new()
+        });
+        // The receiver cannot reach a mouse that is connected over Bluetooth, so list
+        // that mouse first. A cable still comes before both.
+        let (active, inactive): (Vec<_>, Vec<_>) = bluetooth
+            .into_iter()
+            .partition(linux::BluetoothDevice::supports_configuration);
+        let mut active = Some(active);
         match linux::discover_usb() {
-            Ok(devices) => {
+            Ok(mut devices) => {
+                devices.sort_by_key(|device| device.mode != linux::UsbMode::Wired);
                 for device in devices {
+                    if device.mode == linux::UsbMode::Receiver {
+                        push_bluetooth(&mut result, active.take().unwrap_or_default());
+                    }
                     let writable = device.supports_configuration();
                     let suffix = if writable { "" } else { " · discovery only" };
                     let label = format!("{} · port {}{suffix}", device.mode, device.port);
@@ -118,7 +145,7 @@ pub fn discover(demo: bool) -> Inventory {
                     };
                     result.push(
                         label,
-                        writable.then_some(Target::Hardware(device)),
+                        writable.then_some(Target::Hardware(linux::Device::Usb(device))),
                         None,
                         write_hint,
                     );
@@ -128,24 +155,8 @@ pub fn discover(demo: bool) -> Inventory {
                 .notes
                 .push(format!("USB discovery unavailable: {error}")),
         }
-        match linux::discover_bluetooth() {
-            Ok(devices) => {
-                for device in devices {
-                    let state = if device.connected {
-                        "connected"
-                    } else {
-                        "paired, disconnected"
-                    };
-                    result.push(
-                        format!("Bluetooth · {state} · discovery only"),
-                        None,
-                        device.battery_percent,
-                        Some("This app can’t save over Bluetooth. Connect the mouse with a USB data cable, refresh, then select Wired USB."),
-                    );
-                }
-            }
-            Err(error) => result.notes.push(error),
-        }
+        push_bluetooth(&mut result, active.take().unwrap_or_default());
+        push_bluetooth(&mut result, inactive);
     }
 
     #[cfg(not(all(feature = "hardware", target_os = "linux")))]
@@ -154,4 +165,30 @@ pub fn discover(demo: bool) -> Inventory {
         .push("This build is offline. Use --mock to try the device workflow.".into());
 
     result
+}
+
+#[cfg(all(feature = "hardware", target_os = "linux"))]
+fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) {
+    for device in devices {
+        let writable = device.supports_configuration();
+        let (label, hint) = if writable {
+            (
+                "Bluetooth · connected",
+                "The polling rate can’t be changed over Bluetooth. Use the USB cable or the 2.4 GHz receiver for it.",
+            )
+        } else if device.connected {
+            (
+                "Bluetooth · connected · discovery only",
+                "The Bluetooth settings service was not found. Reconnect the mouse, then refresh.",
+            )
+        } else {
+            (
+                "Bluetooth · paired, disconnected",
+                "Switch the mouse to Bluetooth and wait until it connects, then refresh.",
+            )
+        };
+        let battery = device.battery_percent;
+        let target = writable.then_some(Target::Hardware(linux::Device::Bluetooth(device)));
+        result.push(label.into(), target, battery, Some(hint));
+    }
 }

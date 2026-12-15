@@ -2,8 +2,129 @@
 mod bluez;
 mod hid;
 
+use crate::protocol::{PreparedProfile, Report, polling_report};
+use std::io;
+use std::time::Duration;
+
 pub use bluez::{BluetoothDevice, discover_bluetooth};
-pub use hid::{
-    ApplyError, DpiMonitor, UsbDevice, UsbMode, apply, apply_report, discover_usb, set_polling,
-    watch_dpi,
-};
+pub use hid::{ApplyError, UsbDevice, UsbMode, discover_usb};
+use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbDpiMonitor, send_reports};
+
+const POLLING_REPORT: u8 = 0x06;
+
+/// A mouse on any connection that can take settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Device {
+    Usb(UsbDevice),
+    Bluetooth(BluetoothDevice),
+}
+
+impl Device {
+    pub fn supports_configuration(&self) -> bool {
+        match self {
+            Self::Usb(device) => device.supports_configuration(),
+            Self::Bluetooth(device) => device.supports_configuration(),
+        }
+    }
+
+    /// Whether this connection takes the settings block with this report ID.
+    pub fn supports_report(&self, report_id: u8) -> bool {
+        match self {
+            Self::Usb(device) => device.supports_report(report_id),
+            // The Windows app never sends the polling rate over Bluetooth.
+            Self::Bluetooth(device) => {
+                device.supports_configuration() && report_id != POLLING_REPORT
+            }
+        }
+    }
+
+    /// Apply the blocks this connection supports. Never retry a write after an error.
+    pub fn apply(&self, prepared: &PreparedProfile) -> Result<(), ApplyError> {
+        match self {
+            Self::Usb(device) => hid::apply(device, prepared),
+            Self::Bluetooth(device) => {
+                let reports = bluetooth_reports(prepared);
+                bluez::apply_reports(device, &reports)
+            }
+        }
+    }
+
+    /// Apply one settings block and wait for its device receipt.
+    pub fn apply_report(&self, report: &Report) -> Result<(), ApplyError> {
+        if !self.supports_report(report.bytes()[0]) {
+            return Err(ApplyError::before_write(io::Error::other(format!(
+                "The {} report is not supported on this connection.",
+                report.name()
+            ))));
+        }
+        let reports = std::slice::from_ref(report);
+        match self {
+            Self::Usb(device) => hid::apply_reports(device, reports),
+            Self::Bluetooth(device) => bluez::apply_reports(device, reports),
+        }
+    }
+
+    /// Update only the polling rate without replacing the other settings blocks.
+    pub fn set_polling(&self, rate: u16) -> Result<(), String> {
+        let report = polling_report(rate)?;
+        self.apply_report(&report).map_err(|error| error.to_string())
+    }
+
+    /// Listen for stage notifications without writing settings.
+    pub fn watch_dpi(&self, duration: Duration, stage_changed: impl FnMut(u8)) -> io::Result<()> {
+        match self {
+            Self::Usb(device) => hid::watch_dpi(device, duration, stage_changed),
+            Self::Bluetooth(device) => {
+                bluez::Session::open(device)?.watch_dpi(duration, stage_changed)
+            }
+        }
+    }
+}
+
+fn bluetooth_reports(prepared: &PreparedProfile) -> Vec<Report> {
+    let reports = prepared.reports().iter().copied();
+    reports
+        .filter(|report| report.bytes()[0] != POLLING_REPORT)
+        .collect()
+}
+
+/// Nonblocking listener for DPI stage notifications.
+pub struct DpiMonitor(Monitor);
+
+enum Monitor {
+    Usb(UsbDpiMonitor),
+    Bluetooth(bluez::Session),
+}
+
+impl DpiMonitor {
+    pub fn open(device: &Device) -> io::Result<Self> {
+        Ok(Self(match device {
+            Device::Usb(device) => Monitor::Usb(UsbDpiMonitor::open(device)?),
+            Device::Bluetooth(device) => Monitor::Bluetooth(bluez::Session::open(device)?),
+        }))
+    }
+
+    /// Drain queued notifications without blocking. Unrelated input is ignored.
+    pub fn latest_stage(&mut self) -> io::Result<Option<u8>> {
+        match &mut self.0 {
+            Monitor::Usb(monitor) => monitor.latest_stage(),
+            Monitor::Bluetooth(session) => session.latest_stage(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::Profile;
+
+    #[test]
+    fn bluetooth_leaves_out_only_the_polling_report() {
+        let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+        let ids: Vec<_> = bluetooth_reports(&prepared)
+            .iter()
+            .map(|report| report.bytes()[0])
+            .collect();
+        assert_eq!(ids, [0x04, 0x05, 0x08]);
+    }
+}
