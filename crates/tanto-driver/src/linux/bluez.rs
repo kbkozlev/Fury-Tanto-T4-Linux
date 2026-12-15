@@ -115,7 +115,8 @@ fn find_devices(objects: &Objects) -> Vec<BluetoothDevice> {
 fn find_target(objects: &Objects, device: &OwnedObjectPath) -> Option<Target> {
     let service = only(objects.iter().filter(|(_, interfaces)| {
         interfaces.get(SERVICE).is_some_and(|service| {
-            text(service, "UUID") == SETTINGS_SERVICE && object(service, "Device") == device.as_str()
+            text(service, "UUID") == SETTINGS_SERVICE
+                && object(service, "Device") == device.as_str()
         })
     }))?;
     let find = |uuid: &str, needed: &str| {
@@ -135,7 +136,9 @@ fn find_target(objects: &Objects, device: &OwnedObjectPath) -> Option<Target> {
 }
 
 /// The path of the only match. Several matches are ambiguous, so none is used.
-fn only<'a, T>(mut found: impl Iterator<Item = (&'a OwnedObjectPath, T)>) -> Option<OwnedObjectPath> {
+fn only<'a, T>(
+    mut found: impl Iterator<Item = (&'a OwnedObjectPath, T)>,
+) -> Option<OwnedObjectPath> {
     let (path, _) = found.next()?;
     found.next().is_none().then(|| path.clone())
 }
@@ -430,10 +433,27 @@ mod tests {
                 ("Modalias", modalias.into()),
             ],
         );
-        add(&mut objects, MOUSE, BATTERY, vec![("Percentage", 90u8.into())]);
+        add(
+            &mut objects,
+            MOUSE,
+            BATTERY,
+            vec![("Percentage", 90u8.into())],
+        );
         add_service(&mut objects, "service0012", SETTINGS_SERVICE);
-        add_characteristic(&mut objects, "service0012/char0016", "service0012", SETTINGS_WRITE, "write");
-        add_characteristic(&mut objects, "service0012/char001a", "service0012", SETTINGS_NOTIFY, "notify");
+        add_characteristic(
+            &mut objects,
+            "service0012/char0016",
+            "service0012",
+            SETTINGS_WRITE,
+            "write",
+        );
+        add_characteristic(
+            &mut objects,
+            "service0012/char001a",
+            "service0012",
+            SETTINGS_NOTIFY,
+            "notify",
+        );
         objects
     }
 
@@ -447,7 +467,13 @@ mod tests {
         add(objects, &child(path), SERVICE, values);
     }
 
-    fn add_characteristic(objects: &mut Objects, path: &str, service: &str, uuid: &str, flag: &str) {
+    fn add_characteristic(
+        objects: &mut Objects,
+        path: &str,
+        service: &str,
+        uuid: &str,
+        flag: &str,
+    ) {
         let service = child(service);
         let service = ObjectPath::try_from(service.as_str()).unwrap();
         let values = vec![
@@ -490,15 +516,33 @@ mod tests {
     #[test]
     fn missing_or_ambiguous_characteristics_are_not_writable() {
         let mut objects = mouse("Tanto T4 BT1", MODALIAS, true);
-        add_characteristic(&mut objects, "service0012/char0099", "service0012", SETTINGS_WRITE, "write");
+        add_characteristic(
+            &mut objects,
+            "service0012/char0099",
+            "service0012",
+            SETTINGS_WRITE,
+            "write",
+        );
         assert!(!find_devices(&objects)[0].supports_configuration());
 
         let mut objects = mouse("Tanto T4 BT1", MODALIAS, true);
-        add_characteristic(&mut objects, "service0012/char0016", "service0059", SETTINGS_WRITE, "write");
+        add_characteristic(
+            &mut objects,
+            "service0012/char0016",
+            "service0059",
+            SETTINGS_WRITE,
+            "write",
+        );
         assert!(!find_devices(&objects)[0].supports_configuration());
 
         let mut objects = mouse("Tanto T4 BT1", MODALIAS, true);
-        add_characteristic(&mut objects, "service0012/char0016", "service0012", SETTINGS_WRITE, "read");
+        add_characteristic(
+            &mut objects,
+            "service0012/char0016",
+            "service0012",
+            SETTINGS_WRITE,
+            "read",
+        );
         assert!(!find_devices(&objects)[0].supports_configuration());
     }
 
@@ -524,7 +568,10 @@ mod tests {
         };
         assert_eq!(decode_write_receipt(&bytes), Some((4, 0)));
 
-        assert_eq!(signal(target.write.as_str(), CHARACTERISTIC, "Value", receipt()), None);
+        assert_eq!(
+            signal(target.write.as_str(), CHARACTERISTIC, "Value", receipt()),
+            None
+        );
         assert_eq!(signal(MOUSE, DEVICE, "Connected", true.into()), None);
         assert_eq!(
             signal(MOUSE, DEVICE, "Connected", false.into()),

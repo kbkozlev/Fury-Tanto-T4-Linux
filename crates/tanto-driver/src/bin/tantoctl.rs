@@ -1,9 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use tanto_driver::linux::{
-    Device, UsbMode, discover_bluetooth, discover_usb,
-};
+use tanto_driver::linux::{Device, UsbMode, discover_bluetooth, discover_usb};
 use tanto_driver::profile::Profile;
 use tanto_driver::protocol::{PreparedProfile, polling_report};
 
@@ -52,18 +50,28 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             device.apply(&profile)?;
             match device {
                 Device::Bluetooth(_) => {
-                    println!("Mouse acknowledged the DPI, power and button reports. Stored settings were not read back.");
+                    println!(
+                        "Mouse acknowledged the DPI, power and button reports. Stored settings were not read back."
+                    );
                     println!("The polling rate was not sent. It cannot be set over Bluetooth.");
                 }
                 Device::Usb(device) if device.mode == UsbMode::Wired => {
-                    println!("Mouse acknowledged four reports. Stored settings were not read back.");
+                    println!(
+                        "Mouse acknowledged four reports. Stored settings were not read back."
+                    );
                 }
                 Device::Usb(device) if device.supports_full_profile() => {
-                    println!("Receiver acknowledged four reports. Stored settings were not read back.");
+                    println!(
+                        "Receiver acknowledged four reports. Stored settings were not read back."
+                    );
                 }
                 Device::Usb(_) => {
-                    println!("Receiver acknowledged the DPI, polling and button reports. Stored settings were not read back.");
-                    println!("Power and debounce were not sent. The DPI report used Main’s sensor settings.");
+                    println!(
+                        "Receiver acknowledged the DPI, polling and button reports. Stored settings were not read back."
+                    );
+                    println!(
+                        "Power and debounce were not sent. The DPI report used Main’s sensor settings."
+                    );
                 }
             }
         }
@@ -116,7 +124,10 @@ fn select(node: &str) -> Result<Device, Box<dyn std::error::Error>> {
         return match devices.len() {
             0 => Err("No Tanto T4 that can be configured is connected over Bluetooth.".into()),
             1 => Ok(Device::Bluetooth(devices.remove(0))),
-            _ => Err("Several Tanto T4 mice are connected over Bluetooth. Disconnect the others first.".into()),
+            _ => Err(
+                "Several Tanto T4 mice are connected over Bluetooth. Disconnect the others first."
+                    .into(),
+            ),
         };
     }
     discover_usb()?

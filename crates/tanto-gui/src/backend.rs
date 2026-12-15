@@ -2,9 +2,9 @@ use serde_json::{Value, json};
 use tanto_driver::protocol::Report;
 
 #[cfg(all(feature = "hardware", target_os = "linux"))]
-use tanto_driver::linux;
-#[cfg(all(feature = "hardware", target_os = "linux"))]
 pub use linux::DpiMonitor;
+#[cfg(all(feature = "hardware", target_os = "linux"))]
+use tanto_driver::linux;
 
 #[cfg(not(all(feature = "hardware", target_os = "linux")))]
 pub enum DpiMonitor {}
@@ -62,11 +62,17 @@ impl Target {
     pub fn write_report(&self, report: &Report) -> Result<String, String> {
         let name = report.name();
         match self {
-            Self::Demo => Ok(format!("Demo: {name} report validated. No hardware was contacted.")),
+            Self::Demo => Ok(format!(
+                "Demo: {name} report validated. No hardware was contacted."
+            )),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
-                device.apply_report(report).map_err(|error| error.to_string())?;
-                Ok(format!("Device acknowledged: {name}. Stored settings were not read back."))
+                device
+                    .apply_report(report)
+                    .map_err(|error| error.to_string())?;
+                Ok(format!(
+                    "Device acknowledged: {name}. Stored settings were not read back."
+                ))
             }
         }
     }
@@ -104,7 +110,12 @@ impl Inventory {
 pub fn discover(demo: bool) -> Inventory {
     let mut result = Inventory::default();
     if demo {
-        result.push("Demo · simulated USB".into(), Some(Target::Demo), None, None);
+        result.push(
+            "Demo · simulated USB".into(),
+            Some(Target::Demo),
+            None,
+            None,
+        );
         return result;
     }
 
@@ -176,7 +187,9 @@ fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) 
         } else if device.connected {
             (
                 "Bluetooth · connected · discovery only",
-                Some("The Bluetooth settings service was not found. Reconnect the mouse, then refresh."),
+                Some(
+                    "The Bluetooth settings service was not found. Reconnect the mouse, then refresh.",
+                ),
             )
         } else {
             (

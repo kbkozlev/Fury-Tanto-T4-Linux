@@ -72,7 +72,9 @@ impl UsbDevice {
 
     /// The interface advertises all four configuration reports at their expected lengths.
     pub fn supports_full_profile(&self) -> bool {
-        self.target.as_ref().is_some_and(|target| target.full_profile)
+        self.target
+            .as_ref()
+            .is_some_and(|target| target.full_profile)
     }
 
     pub(super) fn supports_report(&self, report_id: u8) -> bool {
@@ -465,7 +467,9 @@ fn discard_queued_input(file: &mut File) -> io::Result<()> {
             Err(error) => return Err(error),
         }
     }
-    Err(io::Error::other("Could not clear previous Tanto input reports."))
+    Err(io::Error::other(
+        "Could not clear previous Tanto input reports.",
+    ))
 }
 
 fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Result<()> {
@@ -474,7 +478,10 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
     loop {
         let remaining = timeout.saturating_sub(start.elapsed());
         if remaining.is_zero() {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "No matching device receipt"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "No matching device receipt",
+            ));
         }
         let mut fds = [PollFd::new(file.as_fd(), PollFlags::POLLIN)];
         let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as u32;
@@ -809,7 +816,12 @@ mod tests {
             io::ErrorKind::TimedOut,
         );
         writer.send(&[3, 0x10, 0x50, 2, 5]).unwrap();
-        assert!(wait_for_receipt(&mut input, 5, timeout).unwrap_err().to_string().contains("rejected"));
+        assert!(
+            wait_for_receipt(&mut input, 5, timeout)
+                .unwrap_err()
+                .to_string()
+                .contains("rejected")
+        );
         writer.send(&[3, 0x10, 0x50, 0, 5]).unwrap();
         wait_for_receipt(&mut input, 5, timeout).unwrap();
     }

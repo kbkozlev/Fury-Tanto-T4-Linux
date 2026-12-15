@@ -169,7 +169,10 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
         let Some(action) = action else { continue };
         let wire = if action == CUSTOM_SHORTCUT {
             let keys = profile.shortcuts[index].ok_or_else(|| {
-                format!("{}: choose the keys for its custom shortcut.", BUTTON_NAMES[index])
+                format!(
+                    "{}: choose the keys for its custom shortcut.",
+                    BUTTON_NAMES[index]
+                )
             })?;
             [SHORTCUT_CODE, keys.modifiers, keys.key]
         } else {

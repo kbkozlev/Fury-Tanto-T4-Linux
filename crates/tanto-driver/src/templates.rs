@@ -88,7 +88,11 @@ pub const ACTIONS: &[(u8, &str, Option<[u8; 3]>)] = &[
     (0x46, "Volume down", Some([0x1c, 0, 0])),
     (0x47, "Mute", Some([0x1a, 0, 0])),
     (0x50, "Browser home", Some([0x25, 0, 0])),
-    (0x51, "Browser bookmarks (Ctrl+Shift+O)", Some([0x11, 0x03, 0x12])),
+    (
+        0x51,
+        "Browser bookmarks (Ctrl+Shift+O)",
+        Some([0x11, 0x03, 0x12]),
+    ),
     (0x52, "Browser forward", Some([0x20, 0, 0])),
     (0x53, "Browser back", Some([0x21, 0, 0])),
     (0x54, "Stop page load", Some([0x22, 0, 0])),

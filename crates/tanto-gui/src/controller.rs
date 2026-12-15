@@ -7,9 +7,7 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use tanto_driver::profile::{
-    CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro,
-};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro};
 use tanto_driver::protocol::prepare_report;
 use tanto_driver::{ACTIONS, BUTTON_NAMES, SHORTCUT_KEYS};
 
@@ -68,7 +66,12 @@ mod ffi {
         #[qsignal]
         fn profile_removed(self: Pin<&mut Editor>, file: &QUrl);
         #[qinvokable]
-        fn apply_live(self: Pin<&mut Editor>, device_index: i32, data: &QString, report_id: i32) -> bool;
+        fn apply_live(
+            self: Pin<&mut Editor>,
+            device_index: i32,
+            data: &QString,
+            report_id: i32,
+        ) -> bool;
         #[qsignal]
         fn write_failed(self: Pin<&mut Editor>, message: &QString);
         #[qinvokable]
@@ -583,7 +586,9 @@ impl ffi::Editor {
                         profile.advanced.angle_snapping = None;
                         profile.advanced.ripple_control = None;
                     }
-                    0x05 => return Err("Power and debounce require wired USB on this receiver.".into()),
+                    0x05 => {
+                        return Err("Power and debounce require wired USB on this receiver.".into());
+                    }
                     _ => {}
                 }
             }

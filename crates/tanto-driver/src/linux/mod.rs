@@ -67,7 +67,8 @@ impl Device {
     /// Update only the polling rate without replacing the other settings blocks.
     pub fn set_polling(&self, rate: u16) -> Result<(), String> {
         let report = polling_report(rate)?;
-        self.apply_report(&report).map_err(|error| error.to_string())
+        self.apply_report(&report)
+            .map_err(|error| error.to_string())
     }
 
     /// Listen for stage notifications without writing settings.
