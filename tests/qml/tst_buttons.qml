@@ -19,7 +19,7 @@ AppTest {
 
     function choose(button, submenu, code) {
         click("buttonAssignment" + button)
-        const menu = control("actionMenu")
+        const menu = control("buttonAssignment" + button).menu
         tryCompare(menu, "opened", true)
         let owner = menu
         if (submenu) {

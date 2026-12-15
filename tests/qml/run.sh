@@ -25,6 +25,15 @@ trap 'rm -rf "$work"' EXIT
 module=$work/Tanto/Workbench
 mkdir -p "$module"
 cp -r "$gui/qml" "$gui/assets" "$here/support/." "$module/"
+{
+    echo 'module Tanto.Workbench'
+    echo 'Editor 1.0 Editor.qml'
+    for file in "$gui"/qml/*.qml; do
+        name=$(basename "$file" .qml)
+        ! grep -q '^pragma Singleton' "$file" || printf 'singleton '
+        echo "$name 1.0 qml/$name.qml"
+    done
+} > "$module/qmldir"
 
 QML_XHR_ALLOW_FILE_READ=1 QT_QUICK_CONTROLS_STYLE=Fusion \
     QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-offscreen} QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software} \
