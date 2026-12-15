@@ -84,7 +84,7 @@ fn prepare_file(path: &str) -> Result<PreparedProfile, String> {
     let prepared = PreparedProfile::new(&profile)?;
     if let Some(distance) = profile.advanced.lift_off_mm {
         eprintln!(
-            "Warning: the {distance} mm lift-off distance is not supported yet and is left out."
+            "Warning: this mouse has no adjustable lift-off distance. The {distance} mm setting is left out."
         );
     }
     Ok(prepared)

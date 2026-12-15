@@ -149,11 +149,13 @@ controls.
   and `.macro` files. Older profiles with an eighth stage keep stages 1–7.
   If the removed stage was active, the first enabled stage is selected, or
   the selection is cleared if none are enabled.
-- Macros, lift-off distance and unsupported imported actions are kept in the
+- Macros and unsupported imported actions are kept in the
   local profile but cannot be sent to the mouse. The app does not play macros
   on the computer either. A button set to a macro or an unsupported action
   stops the whole button block from being applied; the other settings still
-  are. Lift-off distance is left out, and `tantoctl` prints a warning.
+  are.
+- The mouse has no adjustable lift-off distance. A value from an imported
+  profile stays in the file but is never sent, and `tantoctl` prints a warning.
 - Wired USB and the **2.4 GHz receiver** use the same report layouts for DPI
   (including angle snapping and jitter), power (including debounce), polling
   and buttons. A receiver that does not advertise the expected power report

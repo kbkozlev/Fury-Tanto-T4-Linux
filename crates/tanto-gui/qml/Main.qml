@@ -956,13 +956,6 @@ ApplicationWindow {
                                 }, window.selectedDevice?.limited_write === true ? 0 : 0x04)
                         }
                     }
-                    SettingChoice {
-                        label: "Lift-off distance"
-                        help: "How far the mouse can lift off the surface before it stops tracking. This setting stays in the profile."
-                        choices: ["Not set", "1 mm · local only", "2 mm · local only"]
-                        selection: window.profile.advanced.lift_off_mm ?? 0
-                        onChosen: choice => window.edit(updated => updated.advanced.lift_off_mm = choice || null)
-                    }
                 }
             }
         }
