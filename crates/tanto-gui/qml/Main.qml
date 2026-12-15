@@ -894,6 +894,7 @@ ApplicationWindow {
 
                             WorkbenchButton {
                                 required property var modelData
+                                objectName: "polling" + modelData
                                 Layout.fillWidth: true
                                 text: modelData + " Hz"
                                 checkable: true
@@ -1123,6 +1124,7 @@ ApplicationWindow {
                 }
                 Button {
                     id: removeFromList
+                    objectName: "removeFromList"
                     text: "Remove from list"
                     onClicked: removeProfileDialog.remove(false)
                 }
@@ -1242,6 +1244,7 @@ ApplicationWindow {
 
     Dialog {
         id: discardDialog
+        objectName: "discardDialog"
         anchors.centerIn: parent
         width: Math.min(window.width - 80, 430)
         title: "Discard unsaved edits?"

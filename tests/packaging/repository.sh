@@ -1,0 +1,97 @@
+#!/bin/sh
+# Build the package repository with a throwaway key, install an old version from
+# it with dnf and apt, publish the new version and upgrade. Needs Podman.
+#
+#   tests/packaging/repository.sh OLD_PACKAGES_DIR NEW_PACKAGES_DIR
+#
+# Each directory holds one .rpm and one .deb. The new version must be higher.
+set -eu
+
+[ $# -eq 2 ] || { echo "Usage: $0 OLD_PACKAGES_DIR NEW_PACKAGES_DIR" >&2; exit 2; }
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+old=$(realpath "$1")
+new=$(realpath "$2")
+new_version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
+fedora=$(basename "$(ls "$new"/*.rpm)" | sed -n 's/.*\.fc\([0-9]*\)\..*/\1/p')
+
+pod=tanto-repository-test-$$
+work=$(mktemp -d)
+cleanup() {
+    podman pod rm --force --time 0 "$pod" > /dev/null 2>&1 || :
+    podman unshare rm -rf "$work"
+}
+trap cleanup EXIT
+mkdir "$work/packages" "$work/www"
+
+# All containers in the pod share the address, so localhost reaches the web server.
+podman pod create --name "$pod" > /dev/null
+run() {
+    podman run --pod "$pod" --security-opt label=disable \
+        -v "$root:/source:ro" -v "$work:/work" "$@"
+}
+
+run --detach --name "$pod-server" docker.io/library/debian:13 sleep infinity > /dev/null
+server() {
+    podman exec --env DEBIAN_FRONTEND=noninteractive --env GNUPGHOME=/root/key "$pod-server" sh -euc "$1"
+}
+server "apt-get update -qq
+    apt-get -yqq install --no-install-recommends apt-utils createrepo-c gnupg python3-minimal python3 rpm
+    mkdir -m 700 /root/key
+    gpg --batch --passphrase '' --quick-generate-key 'Repository test' rsa3072 sign never"
+podman exec --detach "$pod-server" python3 -m http.server --directory /work/www 8000
+
+publish() {
+    cp "$1"/*.rpm "$1"/*.deb "$work/packages/"
+    server "rm -rf /work/www/* /work/site
+        /source/packaging/build-repository.sh /work/packages /work/site http://localhost:8000
+        cp -r /work/site/. /work/www/"
+}
+
+# Each distribution installs the old version, waits for the new one and upgrades.
+client() {
+    step=$1
+    podman exec --env DEBIAN_FRONTEND=noninteractive "$pod-fedora" sh -euc "$2"
+    podman exec --env DEBIAN_FRONTEND=noninteractive "$pod-debian" sh -euc "$3"
+    echo "== $step: passed"
+}
+run --detach --name "$pod-fedora" "registry.fedoraproject.org/fedora:$fedora" sleep infinity > /dev/null
+run --detach --name "$pod-debian" docker.io/library/debian:13 sleep infinity > /dev/null
+
+publish "$old"
+client "Install from the repository" "
+    dnf -y install 'dnf-command(config-manager)'
+    dnf config-manager addrepo --from-repofile=http://localhost:8000/fury-tanto-t4.repo
+    dnf -y install fury-tanto-t4
+    tantoctl --version
+    test \"\$(tantoctl --version)\" != 'tantoctl $new_version'
+" "
+    apt-get update -qq
+    apt-get -yqq install --no-install-recommends ca-certificates wget
+    wget -qO /etc/apt/sources.list.d/fury-tanto-t4.sources http://localhost:8000/fury-tanto-t4.sources
+    apt-get update
+    apt-get -y install --no-install-recommends fury-tanto-t4
+    tantoctl --version
+    test \"\$(tantoctl --version)\" != 'tantoctl $new_version'
+"
+
+publish "$new"
+client "Upgrade to $new_version" "
+    dnf -y --refresh upgrade fury-tanto-t4
+    test \"\$(tantoctl --version)\" = 'tantoctl $new_version'
+" "
+    apt-get update
+    apt-get -y --only-upgrade install fury-tanto-t4
+    test \"\$(tantoctl --version)\" = 'tantoctl $new_version'
+"
+
+# A repository signed with another key must be refused.
+server "rm -rf /root/key
+    mkdir -m 700 /root/key
+    gpg --batch --passphrase '' --quick-generate-key 'Wrong key' rsa3072 sign never"
+publish "$new"
+client "Refuse another signing key" "
+    if dnf -y --refresh --repo=fury-tanto-t4 --setopt=fury-tanto-t4.skip_if_unavailable=0 \\
+        --setopt=fury-tanto-t4.gpgkey= reinstall fury-tanto-t4; then exit 1; fi
+" "
+    if apt-get update -o APT::Update::Error-Mode=any; then exit 1; fi
+"

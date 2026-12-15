@@ -769,4 +769,26 @@ mod tests {
         let actions: Vec<u8> = ACTIONS.iter().map(|action| action.0).collect();
         assert_eq!(listed, actions);
     }
+
+    /// The window tests use these values in place of the controller's.
+    #[test]
+    fn window_test_fixtures_are_current() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/qml/support/fixtures.json"
+        );
+        let controls: serde_json::Value = serde_json::from_str(&controls_json()).unwrap();
+        let main: serde_json::Value =
+            serde_json::from_str(&Profile::main().to_json().unwrap()).unwrap();
+        let expected = json!({"controls": controls, "main_profile": main});
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, format!("{expected:#}\n")).unwrap();
+        }
+        let fixtures: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(
+            fixtures == expected,
+            "run: UPDATE_FIXTURES=1 cargo test -p tanto-gui window_test_fixtures"
+        );
+    }
 }
