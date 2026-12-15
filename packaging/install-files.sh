@@ -6,7 +6,7 @@ if [ "$#" -ne 2 ] || [ -z "$2" ]; then
     exit 2
 fi
 
-source_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 binaries=$1
 stage=$2
 app_id=io.github.kbkozlev.FuryTantoT4

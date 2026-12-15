@@ -1,0 +1,146 @@
+import QtQuick
+
+// Stands in for the Rust controller in crates/tanto-gui/src/controller.rs. It has
+// the same properties, signals and functions, but records calls instead of
+// reaching a mouse or the file system.
+QtObject {
+    id: editor
+    objectName: "editor"
+
+    property string status: ""
+    property string devicesJson: "[]"
+    property string profilesJson: "[]"
+    property bool busy: false
+    property int liveDpiStage: 0
+    property bool watchingDpi: false
+    property bool liveWriting: false
+    signal devicesRefreshed
+    signal writeFailed(string message)
+    signal filePicked(string kind, url file)
+    signal profileRemoved(url file)
+
+    // Test controls: the mice refresh() finds, profile files by URL, and whether
+    // the mouse rejects the next write.
+    property var inventory: [usb]
+    property var files: ({})
+    property bool failNextWrite: false
+
+    // Recorded calls.
+    property var writes: []
+    property var pickers: []
+    property var removals: []
+
+    readonly property var usb: ({
+            label: "Test mouse",
+            connection: "USB",
+            writable: true,
+            polling_write: true,
+            limited_write: false,
+            battery_percent: null,
+            write_hint: null
+        })
+    readonly property var bluetooth: Object.assign({}, usb, {
+        connection: "Bluetooth",
+        polling_write: false
+    })
+    readonly property var fixtures: {
+        const request = new XMLHttpRequest()
+        request.open("GET", Qt.resolvedUrl("fixtures.json"), false)
+        request.send()
+        return JSON.parse(request.responseText)
+    }
+    property Timer writeTimer: Timer {
+        interval: 20
+        onTriggered: {
+            const failed = editor.failNextWrite
+            editor.failNextWrite = false
+            editor.status = failed ? "The mouse did not answer." : "Written."
+            if (failed)
+                editor.writeFailed(editor.status)
+            editor.busy = false
+            editor.liveWriting = false
+        }
+    }
+
+    function mainProfile() {
+        return JSON.stringify(fixtures.main_profile)
+    }
+
+    function controls() {
+        return JSON.stringify(fixtures.controls)
+    }
+
+    function isDemo() {
+        return false
+    }
+
+    function refresh() {
+        devicesJson = JSON.stringify(inventory)
+        devicesRefreshed()
+    }
+
+    function refreshProfiles() {
+        profilesJson = JSON.stringify(Object.keys(files).map(url => ({
+                    name: url.split("/").pop().replace(/\.json$/, ""),
+                    url: url,
+                    location: url
+                })))
+    }
+
+    function profileKey(url) {
+        return url.toString()
+    }
+
+    function pollJob() {
+    }
+
+    function watchDpiDevice(index) {
+        liveDpiStage = 0
+    }
+
+    function pollDpi() {
+    }
+
+    function chooseFile(kind) {
+        pickers = pickers.concat(kind)
+    }
+
+    function loadProfile(url) {
+        return files[url] ?? ""
+    }
+
+    function saveProfile(url, data) {
+        files = Object.assign({}, files, {
+            [url]: data
+        })
+        refreshProfiles()
+        return url
+    }
+
+    function removeProfile(url, trash) {
+        removals = removals.concat({
+            url: url.toString(),
+            trash: trash
+        })
+        const left = Object.assign({}, files)
+        delete left[url]
+        files = left
+        refreshProfiles()
+        profileRemoved(url)
+    }
+
+    function applyLive(device, data, report) {
+        if (busy)
+            return false
+        writes = writes.concat({
+            report: report,
+            profile: JSON.parse(data)
+        })
+        if (report === 0x04)
+            liveDpiStage = 0
+        busy = true
+        liveWriting = true
+        writeTimer.restart()
+        return true
+    }
+}

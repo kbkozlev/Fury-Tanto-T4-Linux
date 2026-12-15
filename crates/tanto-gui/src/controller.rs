@@ -7,9 +7,7 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use tanto_driver::profile::{
-    CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro,
-};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro};
 use tanto_driver::protocol::prepare_report;
 use tanto_driver::{ACTIONS, BUTTON_NAMES, SHORTCUT_KEYS};
 
@@ -68,7 +66,12 @@ mod ffi {
         #[qsignal]
         fn profile_removed(self: Pin<&mut Editor>, file: &QUrl);
         #[qinvokable]
-        fn apply_live(self: Pin<&mut Editor>, device_index: i32, data: &QString, report_id: i32) -> bool;
+        fn apply_live(
+            self: Pin<&mut Editor>,
+            device_index: i32,
+            data: &QString,
+            report_id: i32,
+        ) -> bool;
         #[qsignal]
         fn write_failed(self: Pin<&mut Editor>, message: &QString);
         #[qinvokable]
@@ -583,7 +586,9 @@ impl ffi::Editor {
                         profile.advanced.angle_snapping = None;
                         profile.advanced.ripple_control = None;
                     }
-                    0x05 => return Err("Power and debounce require wired USB on this receiver.".into()),
+                    0x05 => {
+                        return Err("Power and debounce require wired USB on this receiver.".into());
+                    }
                     _ => {}
                 }
             }
@@ -763,5 +768,27 @@ mod tests {
         listed.sort_unstable();
         let actions: Vec<u8> = ACTIONS.iter().map(|action| action.0).collect();
         assert_eq!(listed, actions);
+    }
+
+    /// The window tests use these values in place of the controller's.
+    #[test]
+    fn window_test_fixtures_are_current() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/qml/support/fixtures.json"
+        );
+        let controls: serde_json::Value = serde_json::from_str(&controls_json()).unwrap();
+        let main: serde_json::Value =
+            serde_json::from_str(&Profile::main().to_json().unwrap()).unwrap();
+        let expected = json!({"controls": controls, "main_profile": main});
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(path, format!("{expected:#}\n")).unwrap();
+        }
+        let fixtures: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(
+            fixtures == expected,
+            "run: UPDATE_FIXTURES=1 cargo test -p tanto-gui window_test_fixtures"
+        );
     }
 }

@@ -1,0 +1,91 @@
+name: Tests
+
+# Every pull request must pass. Branch protection requires only "All tests", so
+# jobs can be added or renamed here without changing the repository settings.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  code:
+    name: Code checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      QMAKE: /usr/bin/qmake6
+    steps:
+      - name: Install tools
+        run: dnf -y install git-core rpm-build 'dnf-command(builddep)' clippy rustfmt ShellCheck
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        run: dnf -y builddep packaging/fury-tanto-t4.spec
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --no-default-features --all-targets -- -D warnings
+      - name: Driver tests without hardware support
+        run: cargo test --locked -p tanto-driver --no-default-features
+      - name: Shell scripts
+        run: shellcheck packaging/*.sh tests/*/*.sh debian/postinst debian/postrm
+
+  window-fedora:
+    name: Window tests on Fedora 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Qt
+        run: dnf -y install qt6-qtdeclarative-devel qt6-qtsvg
+      - run: tests/qml/run.sh
+
+  window-debian:
+    name: Window tests on Debian 13
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: docker.io/library/debian:13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Qt
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends \
+            qml6-module-qtqml-models qml6-module-qtqml-workerscript \
+            qml6-module-qtquick qml6-module-qtquick-controls \
+            qml6-module-qtquick-layouts qml6-module-qtquick-templates \
+            qml6-module-qtquick-window qml6-module-qttest \
+            qt6-declarative-dev-tools qt6-svg-plugins
+      - run: tests/qml/run.sh
+
+  packages:
+    name: Packages
+    uses: ./.github/workflows/build-packages.yml
+
+  all:
+    name: All tests
+    if: always()
+    needs: [code, window-fedora, window-debian, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success
+          done

@@ -1,0 +1,1037 @@
+{
+  "controls": {
+    "actions": [
+      {
+        "code": 0,
+        "label": "Disabled",
+        "writable": true
+      },
+      {
+        "code": 1,
+        "label": "Left click",
+        "writable": true
+      },
+      {
+        "code": 2,
+        "label": "Right click",
+        "writable": true
+      },
+      {
+        "code": 3,
+        "label": "Middle click",
+        "writable": true
+      },
+      {
+        "code": 4,
+        "label": "Forward",
+        "writable": true
+      },
+      {
+        "code": 5,
+        "label": "Back",
+        "writable": true
+      },
+      {
+        "code": 6,
+        "label": "Cycle DPI",
+        "writable": true
+      },
+      {
+        "code": 7,
+        "label": "Increase DPI",
+        "writable": true
+      },
+      {
+        "code": 8,
+        "label": "Decrease DPI",
+        "writable": true
+      },
+      {
+        "code": 9,
+        "label": "Double click",
+        "writable": true
+      },
+      {
+        "code": 10,
+        "label": "Repeated click (parameters not imported)",
+        "writable": false
+      },
+      {
+        "code": 11,
+        "label": "Scroll up",
+        "writable": true
+      },
+      {
+        "code": 12,
+        "label": "Scroll down",
+        "writable": true
+      },
+      {
+        "code": 13,
+        "label": "Wheel tilt left",
+        "writable": true
+      },
+      {
+        "code": 14,
+        "label": "Wheel tilt right",
+        "writable": true
+      },
+      {
+        "code": 16,
+        "label": "Custom shortcut…",
+        "writable": true
+      },
+      {
+        "code": 17,
+        "label": "Macro",
+        "writable": false
+      },
+      {
+        "code": 22,
+        "label": "Temporary DPI (parameters not imported)",
+        "writable": false
+      },
+      {
+        "code": 32,
+        "label": "Cut (Ctrl+X)",
+        "writable": true
+      },
+      {
+        "code": 33,
+        "label": "Copy (Ctrl+C)",
+        "writable": true
+      },
+      {
+        "code": 34,
+        "label": "Paste (Ctrl+V)",
+        "writable": true
+      },
+      {
+        "code": 35,
+        "label": "Open (Ctrl+O)",
+        "writable": true
+      },
+      {
+        "code": 36,
+        "label": "Save (Ctrl+S)",
+        "writable": true
+      },
+      {
+        "code": 37,
+        "label": "Find (Ctrl+F)",
+        "writable": true
+      },
+      {
+        "code": 38,
+        "label": "Redo (Ctrl+Y)",
+        "writable": true
+      },
+      {
+        "code": 39,
+        "label": "Undo (Ctrl+Z)",
+        "writable": true
+      },
+      {
+        "code": 40,
+        "label": "Select all (Ctrl+A)",
+        "writable": true
+      },
+      {
+        "code": 41,
+        "label": "Print (Ctrl+P)",
+        "writable": true
+      },
+      {
+        "code": 42,
+        "label": "Close window (Alt+F4)",
+        "writable": true
+      },
+      {
+        "code": 43,
+        "label": "Switch window (Alt+Tab)",
+        "writable": true
+      },
+      {
+        "code": 44,
+        "label": "Show desktop (Meta+D)",
+        "writable": true
+      },
+      {
+        "code": 45,
+        "label": "Run dialog (Meta+R)",
+        "writable": true
+      },
+      {
+        "code": 46,
+        "label": "Lock screen (Meta+L)",
+        "writable": true
+      },
+      {
+        "code": 50,
+        "label": "Screenshot (Meta+Shift+S)",
+        "writable": true
+      },
+      {
+        "code": 64,
+        "label": "Open media player",
+        "writable": true
+      },
+      {
+        "code": 65,
+        "label": "Play / pause",
+        "writable": true
+      },
+      {
+        "code": 66,
+        "label": "Stop media",
+        "writable": true
+      },
+      {
+        "code": 67,
+        "label": "Previous track",
+        "writable": true
+      },
+      {
+        "code": 68,
+        "label": "Next track",
+        "writable": true
+      },
+      {
+        "code": 69,
+        "label": "Volume up",
+        "writable": true
+      },
+      {
+        "code": 70,
+        "label": "Volume down",
+        "writable": true
+      },
+      {
+        "code": 71,
+        "label": "Mute",
+        "writable": true
+      },
+      {
+        "code": 80,
+        "label": "Browser home",
+        "writable": true
+      },
+      {
+        "code": 81,
+        "label": "Browser bookmarks (Ctrl+Shift+O)",
+        "writable": true
+      },
+      {
+        "code": 82,
+        "label": "Browser forward",
+        "writable": true
+      },
+      {
+        "code": 83,
+        "label": "Browser back",
+        "writable": true
+      },
+      {
+        "code": 84,
+        "label": "Stop page load",
+        "writable": true
+      },
+      {
+        "code": 85,
+        "label": "Refresh browser",
+        "writable": true
+      },
+      {
+        "code": 86,
+        "label": "Browser search",
+        "writable": true
+      },
+      {
+        "code": 87,
+        "label": "Open email",
+        "writable": true
+      },
+      {
+        "code": 88,
+        "label": "Open calculator",
+        "writable": true
+      },
+      {
+        "code": 89,
+        "label": "Open file manager",
+        "writable": true
+      }
+    ],
+    "buttons": [
+      "Left button",
+      "Right button",
+      "Wheel click",
+      "DPI button",
+      "Forward side button",
+      "Back side button"
+    ],
+    "keys": [
+      {
+        "code": 4,
+        "label": "A"
+      },
+      {
+        "code": 5,
+        "label": "B"
+      },
+      {
+        "code": 6,
+        "label": "C"
+      },
+      {
+        "code": 7,
+        "label": "D"
+      },
+      {
+        "code": 8,
+        "label": "E"
+      },
+      {
+        "code": 9,
+        "label": "F"
+      },
+      {
+        "code": 10,
+        "label": "G"
+      },
+      {
+        "code": 11,
+        "label": "H"
+      },
+      {
+        "code": 12,
+        "label": "I"
+      },
+      {
+        "code": 13,
+        "label": "J"
+      },
+      {
+        "code": 14,
+        "label": "K"
+      },
+      {
+        "code": 15,
+        "label": "L"
+      },
+      {
+        "code": 16,
+        "label": "M"
+      },
+      {
+        "code": 17,
+        "label": "N"
+      },
+      {
+        "code": 18,
+        "label": "O"
+      },
+      {
+        "code": 19,
+        "label": "P"
+      },
+      {
+        "code": 20,
+        "label": "Q"
+      },
+      {
+        "code": 21,
+        "label": "R"
+      },
+      {
+        "code": 22,
+        "label": "S"
+      },
+      {
+        "code": 23,
+        "label": "T"
+      },
+      {
+        "code": 24,
+        "label": "U"
+      },
+      {
+        "code": 25,
+        "label": "V"
+      },
+      {
+        "code": 26,
+        "label": "W"
+      },
+      {
+        "code": 27,
+        "label": "X"
+      },
+      {
+        "code": 28,
+        "label": "Y"
+      },
+      {
+        "code": 29,
+        "label": "Z"
+      },
+      {
+        "code": 30,
+        "label": "1"
+      },
+      {
+        "code": 31,
+        "label": "2"
+      },
+      {
+        "code": 32,
+        "label": "3"
+      },
+      {
+        "code": 33,
+        "label": "4"
+      },
+      {
+        "code": 34,
+        "label": "5"
+      },
+      {
+        "code": 35,
+        "label": "6"
+      },
+      {
+        "code": 36,
+        "label": "7"
+      },
+      {
+        "code": 37,
+        "label": "8"
+      },
+      {
+        "code": 38,
+        "label": "9"
+      },
+      {
+        "code": 39,
+        "label": "0"
+      },
+      {
+        "code": 40,
+        "label": "Enter"
+      },
+      {
+        "code": 41,
+        "label": "Esc"
+      },
+      {
+        "code": 42,
+        "label": "Backspace"
+      },
+      {
+        "code": 43,
+        "label": "Tab"
+      },
+      {
+        "code": 44,
+        "label": "Space"
+      },
+      {
+        "code": 45,
+        "label": "-"
+      },
+      {
+        "code": 46,
+        "label": "="
+      },
+      {
+        "code": 47,
+        "label": "["
+      },
+      {
+        "code": 48,
+        "label": "]"
+      },
+      {
+        "code": 49,
+        "label": "\\"
+      },
+      {
+        "code": 51,
+        "label": ";"
+      },
+      {
+        "code": 52,
+        "label": "'"
+      },
+      {
+        "code": 53,
+        "label": "`"
+      },
+      {
+        "code": 54,
+        "label": ","
+      },
+      {
+        "code": 55,
+        "label": "."
+      },
+      {
+        "code": 56,
+        "label": "/"
+      },
+      {
+        "code": 57,
+        "label": "Caps Lock"
+      },
+      {
+        "code": 58,
+        "label": "F1"
+      },
+      {
+        "code": 59,
+        "label": "F2"
+      },
+      {
+        "code": 60,
+        "label": "F3"
+      },
+      {
+        "code": 61,
+        "label": "F4"
+      },
+      {
+        "code": 62,
+        "label": "F5"
+      },
+      {
+        "code": 63,
+        "label": "F6"
+      },
+      {
+        "code": 64,
+        "label": "F7"
+      },
+      {
+        "code": 65,
+        "label": "F8"
+      },
+      {
+        "code": 66,
+        "label": "F9"
+      },
+      {
+        "code": 67,
+        "label": "F10"
+      },
+      {
+        "code": 68,
+        "label": "F11"
+      },
+      {
+        "code": 69,
+        "label": "F12"
+      },
+      {
+        "code": 70,
+        "label": "Print Screen"
+      },
+      {
+        "code": 71,
+        "label": "Scroll Lock"
+      },
+      {
+        "code": 72,
+        "label": "Pause"
+      },
+      {
+        "code": 73,
+        "label": "Insert"
+      },
+      {
+        "code": 74,
+        "label": "Home"
+      },
+      {
+        "code": 75,
+        "label": "Page Up"
+      },
+      {
+        "code": 76,
+        "label": "Delete"
+      },
+      {
+        "code": 77,
+        "label": "End"
+      },
+      {
+        "code": 78,
+        "label": "Page Down"
+      },
+      {
+        "code": 79,
+        "label": "Right"
+      },
+      {
+        "code": 80,
+        "label": "Left"
+      },
+      {
+        "code": 81,
+        "label": "Down"
+      },
+      {
+        "code": 82,
+        "label": "Up"
+      },
+      {
+        "code": 83,
+        "label": "Num Lock"
+      },
+      {
+        "code": 84,
+        "label": "Keypad /"
+      },
+      {
+        "code": 85,
+        "label": "Keypad *"
+      },
+      {
+        "code": 86,
+        "label": "Keypad -"
+      },
+      {
+        "code": 87,
+        "label": "Keypad +"
+      },
+      {
+        "code": 88,
+        "label": "Keypad Enter"
+      },
+      {
+        "code": 89,
+        "label": "Keypad 1"
+      },
+      {
+        "code": 90,
+        "label": "Keypad 2"
+      },
+      {
+        "code": 91,
+        "label": "Keypad 3"
+      },
+      {
+        "code": 92,
+        "label": "Keypad 4"
+      },
+      {
+        "code": 93,
+        "label": "Keypad 5"
+      },
+      {
+        "code": 94,
+        "label": "Keypad 6"
+      },
+      {
+        "code": 95,
+        "label": "Keypad 7"
+      },
+      {
+        "code": 96,
+        "label": "Keypad 8"
+      },
+      {
+        "code": 97,
+        "label": "Keypad 9"
+      },
+      {
+        "code": 98,
+        "label": "Keypad 0"
+      },
+      {
+        "code": 99,
+        "label": "Keypad ."
+      },
+      {
+        "code": 100,
+        "label": "Extra key next to left Shift"
+      },
+      {
+        "code": 101,
+        "label": "Menu"
+      },
+      {
+        "code": 104,
+        "label": "F13"
+      },
+      {
+        "code": 105,
+        "label": "F14"
+      },
+      {
+        "code": 106,
+        "label": "F15"
+      },
+      {
+        "code": 107,
+        "label": "F16"
+      },
+      {
+        "code": 108,
+        "label": "F17"
+      },
+      {
+        "code": 109,
+        "label": "F18"
+      },
+      {
+        "code": 110,
+        "label": "F19"
+      },
+      {
+        "code": 111,
+        "label": "F20"
+      },
+      {
+        "code": 112,
+        "label": "F21"
+      },
+      {
+        "code": 113,
+        "label": "F22"
+      },
+      {
+        "code": 114,
+        "label": "F23"
+      },
+      {
+        "code": 115,
+        "label": "F24"
+      }
+    ],
+    "menu": [
+      {
+        "groups": [
+          [
+            {
+              "code": 1,
+              "label": null
+            },
+            {
+              "code": 2,
+              "label": null
+            },
+            {
+              "code": 3,
+              "label": null
+            },
+            {
+              "code": 9,
+              "label": null
+            },
+            {
+              "code": 10,
+              "label": null
+            },
+            {
+              "code": 4,
+              "label": null
+            },
+            {
+              "code": 5,
+              "label": null
+            }
+          ]
+        ],
+        "title": "Main functions"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 11,
+              "label": null
+            },
+            {
+              "code": 12,
+              "label": null
+            },
+            {
+              "code": 13,
+              "label": "Tilt left"
+            },
+            {
+              "code": 14,
+              "label": "Tilt right"
+            }
+          ]
+        ],
+        "title": "Scroll wheel"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 6,
+              "label": null
+            },
+            {
+              "code": 7,
+              "label": null
+            },
+            {
+              "code": 8,
+              "label": null
+            },
+            {
+              "code": 22,
+              "label": null
+            }
+          ]
+        ],
+        "title": "DPI"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 16,
+              "label": null
+            }
+          ],
+          [
+            {
+              "code": 32,
+              "label": null
+            },
+            {
+              "code": 33,
+              "label": null
+            },
+            {
+              "code": 34,
+              "label": null
+            },
+            {
+              "code": 39,
+              "label": null
+            },
+            {
+              "code": 38,
+              "label": null
+            },
+            {
+              "code": 40,
+              "label": null
+            },
+            {
+              "code": 37,
+              "label": null
+            }
+          ],
+          [
+            {
+              "code": 35,
+              "label": null
+            },
+            {
+              "code": 36,
+              "label": null
+            },
+            {
+              "code": 41,
+              "label": null
+            }
+          ],
+          [
+            {
+              "code": 43,
+              "label": null
+            },
+            {
+              "code": 42,
+              "label": null
+            },
+            {
+              "code": 44,
+              "label": null
+            },
+            {
+              "code": 46,
+              "label": null
+            },
+            {
+              "code": 50,
+              "label": null
+            },
+            {
+              "code": 45,
+              "label": null
+            }
+          ]
+        ],
+        "title": "Shortcuts"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 65,
+              "label": null
+            },
+            {
+              "code": 67,
+              "label": null
+            },
+            {
+              "code": 68,
+              "label": null
+            },
+            {
+              "code": 66,
+              "label": "Stop"
+            },
+            {
+              "code": 69,
+              "label": null
+            },
+            {
+              "code": 70,
+              "label": null
+            },
+            {
+              "code": 71,
+              "label": null
+            }
+          ]
+        ],
+        "title": "Media"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 83,
+              "label": "Back"
+            },
+            {
+              "code": 82,
+              "label": "Forward"
+            },
+            {
+              "code": 85,
+              "label": "Refresh"
+            },
+            {
+              "code": 84,
+              "label": "Stop loading"
+            },
+            {
+              "code": 80,
+              "label": "Home"
+            },
+            {
+              "code": 86,
+              "label": "Search"
+            },
+            {
+              "code": 81,
+              "label": "Bookmarks (Ctrl+Shift+O)"
+            }
+          ]
+        ],
+        "title": "Browser"
+      },
+      {
+        "groups": [
+          [
+            {
+              "code": 89,
+              "label": "File manager"
+            },
+            {
+              "code": 88,
+              "label": "Calculator"
+            },
+            {
+              "code": 87,
+              "label": "Email"
+            },
+            {
+              "code": 64,
+              "label": "Media player"
+            }
+          ]
+        ],
+        "title": "Applications"
+      }
+    ]
+  },
+  "main_profile": {
+    "active_stage": 2,
+    "advanced": {
+      "angle_snapping": false,
+      "debounce_ms": 8,
+      "hibernation_minutes": 10,
+      "lift_off_mm": null,
+      "ripple_control": true,
+      "sleep_seconds": 30
+    },
+    "back_action": 0,
+    "format": "tanto-linux/profile-v1",
+    "forward_action": 0,
+    "macro_bindings": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "macros": [],
+    "other_actions": [
+      1,
+      2,
+      3,
+      6
+    ],
+    "polling_hz": 1000,
+    "shortcuts": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "stages": [
+      {
+        "dpi": 800,
+        "enabled": true
+      },
+      {
+        "dpi": 1600,
+        "enabled": true
+      },
+      {
+        "dpi": 2400,
+        "enabled": true
+      },
+      {
+        "dpi": 3200,
+        "enabled": true
+      },
+      {
+        "dpi": 4800,
+        "enabled": true
+      },
+      {
+        "dpi": 7200,
+        "enabled": true
+      },
+      {
+        "dpi": 12000,
+        "enabled": true
+      }
+    ]
+  }
+}
