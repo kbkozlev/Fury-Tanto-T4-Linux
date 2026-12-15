@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        MIT
@@ -61,6 +61,14 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Tue Dec 15 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.2.0-1
+- Configure DPI, power and buttons over Bluetooth.
+- Apply changes and loaded profiles to the mouse automatically.
+- Add keyboard shortcuts for buttons and group the button actions.
+- Always keep a left click on one of the buttons.
+- Keep the mouse on its current DPI stage when DPI settings change.
+- Remove the lift-off distance control, which the mouse does not support.
+
 * Fri Dec 11 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.1.0-1
 - Redesign the workbench and add 2.4 GHz receiver configuration.
 

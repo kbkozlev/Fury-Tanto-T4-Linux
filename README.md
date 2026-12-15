@@ -17,14 +17,14 @@ The button action menu, with the power and sensor settings open:
 ## Install a release
 
 Download a package from [GitHub Releases](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/latest).
-The v1.1.0 builds target Fedora 45 (x86-64) and Debian 13 (amd64):
+The v1.2.0 builds target Fedora 45 (x86-64) and Debian 13 (amd64):
 
 ```sh
 # Fedora 45
-sudo dnf install ./fury-tanto-t4-1.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./fury-tanto-t4-1.2.0-1.fc45.x86_64.rpm
 
 # Debian 13
-sudo apt install ./fury-tanto-t4_1.1.0_amd64.deb
+sudo apt install ./fury-tanto-t4_1.2.0_amd64.deb
 ```
 
 Reconnect the mouse or its 2.4 GHz receiver after installation so udev applies
