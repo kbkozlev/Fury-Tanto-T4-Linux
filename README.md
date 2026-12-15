@@ -216,6 +216,5 @@ and Fury's Windows app using the same settings buffers for both modes.
 Power, debounce, and sensor changes over the receiver have not been verified
 on physical hardware in the Rust driver.
 
-Over Bluetooth, a DPI report sent by a test script was acknowledged by the mouse
-and changed the pointer speed. Live DPI stage messages were received too. Power
-and button reports have not been verified over Bluetooth yet.
+Over Bluetooth, DPI, power and button changes were tried on a physical mouse with
+the desktop app and worked. Live DPI stage messages were received too.
