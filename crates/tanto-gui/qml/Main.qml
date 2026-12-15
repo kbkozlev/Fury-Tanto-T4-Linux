@@ -56,19 +56,23 @@ ApplicationWindow {
     property bool applying: false
     property var rejectedBlocks: []
     property string applyingProfile: ""
+    // The stage the mouse is on, or 0 while unknown, and the stage edited last.
+    property int mouseStage: 0
+    property int editedStage: 0
     readonly property bool canWrite: selectedDevice?.writable === true
     readonly property bool mouseOutdated: liveQueue.length > 0 && (livePaused || !canWrite)
     property int activeSliders: 0
     readonly property var buttonOrder: [0, 1, 2, 4, 5, 3]
     property int selectedButton: 0
     readonly property var selectedDevice: devices[devicePicker.currentIndex] ?? null
-    readonly property bool receiverWrite: selectedDevice?.receiver_write === true
+    readonly property bool canSetPolling: selectedDevice?.polling_write !== false
     readonly property var batteryPercent: selectedDevice?.battery_percent ?? null
     readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
 
     onSelectedDeviceChanged: {
         // Do not write to a newly found device until the user asks for it.
         livePaused = liveQueue.length > 0
+        mouseStage = 0
         Qt.callLater(window.watchSelectedDpiDevice)
     }
 
@@ -80,8 +84,11 @@ ApplicationWindow {
             const report = liveQueue[0]
             liveQueue = liveQueue.slice(1)
             applying = true
-            if (editor.applyLive(devicePicker.currentIndex, serialise(), report)) {
+            const data = report === 0x04 ? dpiWriteData() : serialise()
+            if (editor.applyLive(devicePicker.currentIndex, data, report)) {
                 inFlightReport = report
+                if (report === 0x04)
+                    mouseStage = JSON.parse(data).active_stage ?? 0
                 return
             }
             // An unsupported block must not hold back the others.
@@ -89,6 +96,18 @@ ApplicationWindow {
         }
         if (applying)
             finishApplying()
+    }
+
+    // Every DPI write also selects a stage. Loading a profile selects its startup
+    // stage, but an edit must not move the mouse away from the stage in use.
+    function dpiWriteData() {
+        if (applyingProfile)
+            return serialise()
+        const data = JSON.parse(serialise())
+        const stage = [mouseStage, editedStage].find(number => number > 0 && data.stages[number - 1]?.enabled)
+        if (stage)
+            data.active_stage = stage
+        return JSON.stringify(data)
     }
 
     function finishApplying() {
@@ -123,14 +142,15 @@ ApplicationWindow {
 
     function applyWholeProfile() {
         liveApplyTimer.stop()
-        liveQueue = [0x04, 0x05, 0x06, 0x08]
+        liveQueue = canSetPolling ? [0x04, 0x05, 0x06, 0x08] : [0x04, 0x05, 0x08]
         livePaused = false
         rejectedBlocks = []
         applyingProfile = profileName
+        editedStage = 0
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
-            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable or 2.4 GHz receiver."
+            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable, 2.4 GHz receiver or Bluetooth."
             notice.show(editor.status, true)
         }
     }
@@ -240,6 +260,7 @@ ApplicationWindow {
         const previous = profile.stages[index]
         if (previous.dpi === dpi && previous.enabled === enabled)
             return
+        editedStage = index + 1
         edit(updated => {
             updated.stages[index] = {
                 dpi: dpi,
@@ -353,6 +374,10 @@ ApplicationWindow {
         id: editor
         onDevicesRefreshed: Qt.callLater(window.watchSelectedDpiDevice)
         onWriteFailed: message => window.liveWriteFailed(message)
+        onLiveDpiStageChanged: {
+            if (liveDpiStage > 0)
+                window.mouseStage = liveDpiStage
+        }
         onBusyChanged: {
             if (!busy)
                 Qt.callLater(window.flushLiveQueue)
@@ -617,11 +642,7 @@ ApplicationWindow {
                 displayText: {
                     if (count === 0)
                         return editor.busy ? "Checking devices…" : "No device selected"
-                    if (editor.isDemo())
-                        return "Demo USB"
-                    if (!window.selectedDevice?.writable)
-                        return currentText
-                    return window.receiverWrite ? "2.4 GHz receiver" : "Wired USB"
+                    return window.selectedDevice?.connection ?? currentText
                 }
                 enabled: count > 0 && !editor.busy
                 ToolTip.visible: hovered && count > 0 && !popup.visible
@@ -876,6 +897,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: modelData + " Hz"
                                 checkable: true
+                                enabled: window.canSetPolling
                                 checked: (window.profile.polling_hz ?? 1000) === modelData
                                 highlighted: checked
                                 Accessible.description: "Sets how often the mouse sends updates to your computer."
@@ -886,6 +908,14 @@ ApplicationWindow {
                                 onClicked: window.edit(updated => updated.polling_hz = modelData, 0x06)
                             }
                         }
+                    }
+                    Label {
+                        visible: !window.canSetPolling
+                        Layout.fillWidth: true
+                        color: window.palette.midlight
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        text: "Not available over Bluetooth. Use the USB cable or the 2.4 GHz receiver to change it."
                     }
                 }
 
@@ -955,13 +985,6 @@ ApplicationWindow {
                                     updated.advanced[sensorRow.modelData.key] = [null, false, true][choice]
                                 }, window.selectedDevice?.limited_write === true ? 0 : 0x04)
                         }
-                    }
-                    SettingChoice {
-                        label: "Lift-off distance"
-                        help: "How far the mouse can lift off the surface before it stops tracking. This setting stays in the profile."
-                        choices: ["Not set", "1 mm · local only", "2 mm · local only"]
-                        selection: window.profile.advanced.lift_off_mm ?? 0
-                        onChosen: choice => window.edit(updated => updated.advanced.lift_off_mm = choice || null)
                     }
                 }
             }

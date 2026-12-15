@@ -395,7 +395,7 @@ impl ffi::Editor {
         match result {
             Ok(JobResult::Devices(inventory)) => {
                 let status = if inventory.entries.is_empty() {
-                    "No Fury Tanto T4 detected. Connect the USB cable or plug in the 2.4 GHz receiver."
+                    "No Fury Tanto T4 detected. Connect the USB cable, plug in the 2.4 GHz receiver or pair it over Bluetooth."
                 } else if self.rust().demo {
                     "Demo mode. No hardware access."
                 } else {
@@ -559,7 +559,7 @@ impl ffi::Editor {
             .ok()
             .and_then(|index| self.rust().targets.get(index))
             .and_then(Clone::clone)
-            .ok_or_else(|| "Select a matching USB configuration interface.".to_owned())
+            .ok_or_else(|| "Select a mouse that can be configured.".to_owned())
     }
 
     fn apply_live(
@@ -574,6 +574,9 @@ impl ffi::Editor {
         let result = self.write_target(device_index).and_then(|target| {
             let report_id = u8::try_from(report_id).map_err(|_| "Unknown mouse settings block.")?;
             let mut profile = decode(data)?;
+            if report_id == 0x06 && !target.can_set_polling() {
+                return Err("The polling rate can’t be changed over Bluetooth.".into());
+            }
             if target.limited_write() {
                 match report_id {
                     0x04 => {

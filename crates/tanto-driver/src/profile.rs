@@ -25,6 +25,7 @@ pub struct Advanced {
     #[serde(alias = "sleep_minutes")]
     pub hibernation_minutes: Option<u16>,
     pub debounce_ms: Option<u16>,
+    /// Kept so profiles survive a round trip. The mouse does not support it.
     pub lift_off_mm: Option<u16>,
     pub ripple_control: Option<bool>,
     pub angle_snapping: Option<bool>,

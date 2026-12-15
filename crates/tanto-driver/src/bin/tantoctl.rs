@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 use tanto_driver::linux::{
-    UsbDevice, UsbMode, apply, discover_bluetooth, discover_usb, set_polling, watch_dpi,
+    Device, UsbMode, discover_bluetooth, discover_usb,
 };
 use tanto_driver::profile::Profile;
 use tanto_driver::protocol::{PreparedProfile, polling_report};
@@ -12,10 +12,13 @@ tantoctl info
 tantoctl profile main [FILE.json]
 tantoctl profile import FILE.pro FILE.json
 tantoctl profile preview FILE.json
-tantoctl profile apply FILE.json --device /dev/hidrawN --apply
+tantoctl profile apply FILE.json --device DEVICE --apply
 tantoctl polling RATE --dry-run
-tantoctl polling RATE --device /dev/hidrawN --apply
-tantoctl watch-dpi --device /dev/hidrawN [SECONDS]";
+tantoctl polling RATE --device DEVICE --apply
+tantoctl watch-dpi --device DEVICE [SECONDS]
+
+DEVICE is the /dev/hidrawN node shown by tantoctl info, or bluetooth.
+The polling rate cannot be set over Bluetooth.";
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -46,15 +49,19 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         ["profile", "apply", path, "--device", node, "--apply"] => {
             let profile = prepare_file(path)?;
             let device = select(node)?;
-            apply(&device, &profile)?;
-            match device.mode {
-                UsbMode::Wired => {
+            device.apply(&profile)?;
+            match device {
+                Device::Bluetooth(_) => {
+                    println!("Mouse acknowledged the DPI, power and button reports. Stored settings were not read back.");
+                    println!("The polling rate was not sent. It cannot be set over Bluetooth.");
+                }
+                Device::Usb(device) if device.mode == UsbMode::Wired => {
                     println!("Mouse acknowledged four reports. Stored settings were not read back.");
                 }
-                UsbMode::Receiver if device.supports_full_profile() => {
+                Device::Usb(device) if device.supports_full_profile() => {
                     println!("Receiver acknowledged four reports. Stored settings were not read back.");
                 }
-                UsbMode::Receiver => {
+                Device::Usb(_) => {
                     println!("Receiver acknowledged the DPI, polling and button reports. Stored settings were not read back.");
                     println!("Power and debounce were not sent. The DPI report used Main’s sensor settings.");
                 }
@@ -62,7 +69,7 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         }
         ["polling", rate, "--dry-run"] => print_report(&polling_report(rate.parse()?)?),
         ["polling", rate, "--device", node, "--apply"] => {
-            set_polling(&select(node)?, rate.parse()?)?;
+            select(node)?.set_polling(rate.parse()?)?;
             println!("Mouse acknowledged the polling report. Stored settings were not read back.");
         }
         ["watch-dpi", "--device", node, tail @ ..] if tail.len() <= 1 => {
@@ -70,7 +77,7 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             if seconds == 0 {
                 return Err("The watch duration must be positive.".into());
             }
-            watch_dpi(&select(node)?, Duration::from_secs(seconds), |stage| {
+            select(node)?.watch_dpi(Duration::from_secs(seconds), |stage| {
                 println!("Active DPI stage: {stage}")
             })?;
         }
@@ -84,7 +91,7 @@ fn prepare_file(path: &str) -> Result<PreparedProfile, String> {
     let prepared = PreparedProfile::new(&profile)?;
     if let Some(distance) = profile.advanced.lift_off_mm {
         eprintln!(
-            "Warning: the {distance} mm lift-off distance is not supported yet and is left out."
+            "Warning: this mouse has no adjustable lift-off distance. The {distance} mm setting is left out."
         );
     }
     Ok(prepared)
@@ -100,12 +107,24 @@ fn print_report(report: &tanto_driver::protocol::Report) {
     println!("{:<8} {hex}", report.name());
 }
 
-fn select(node: &str) -> Result<UsbDevice, Box<dyn std::error::Error>> {
+fn select(node: &str) -> Result<Device, Box<dyn std::error::Error>> {
+    if node == "bluetooth" {
+        let mut devices: Vec<_> = discover_bluetooth()?
+            .into_iter()
+            .filter(|device| device.supports_configuration())
+            .collect();
+        return match devices.len() {
+            0 => Err("No Tanto T4 that can be configured is connected over Bluetooth.".into()),
+            1 => Ok(Device::Bluetooth(devices.remove(0))),
+            _ => Err("Several Tanto T4 mice are connected over Bluetooth. Disconnect the others first.".into()),
+        };
+    }
     discover_usb()?
         .into_iter()
         .find(|device| {
             device.supports_configuration() && device.configuration_node() == Some(Path::new(node))
         })
+        .map(Device::Usb)
         .ok_or_else(|| {
             "No matching USB configuration interface. Run tantoctl info to find it.".into()
         })
@@ -140,7 +159,12 @@ fn info() {
                 } else {
                     "paired, disconnected"
                 };
-                print!("Bluetooth · {state} · discovery only");
+                print!("Bluetooth · {state}");
+                if device.supports_configuration() {
+                    print!(" · --device bluetooth · DPI, power and buttons only");
+                } else if device.connected {
+                    print!(" · discovery only");
+                }
                 if let Some(percent) = device.battery_percent {
                     print!(" · battery {percent}%");
                 }

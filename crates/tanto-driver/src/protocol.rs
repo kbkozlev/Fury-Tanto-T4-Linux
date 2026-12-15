@@ -107,8 +107,9 @@ impl PreparedProfile {
 }
 
 fn prepare_dpi(profile: &Profile) -> Result<Report, String> {
-    // Lift-off distance is not encoded: its position in this report is unknown.
-    // Windows imports always carry a value, so it must not reject the block.
+    // Lift-off distance is not encoded: the mouse does not support changing it and
+    // the Windows app never sends it. Its imports always carry a value, so it
+    // must not reject the block.
     // Keep the 52-byte wire layout; the spare slot stays disabled and untouched.
     let mut dpi = MAIN_DPI;
     if profile.stages.iter().any(|stage| stage.dpi.is_some()) {

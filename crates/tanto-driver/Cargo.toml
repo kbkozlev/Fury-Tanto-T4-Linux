@@ -8,7 +8,7 @@ description = "Userspace Linux driver and profile API for the Fury Tanto T4 Wire
 
 [features]
 default = ["linux"]
-linux = ["dep:nix"]
+linux = ["dep:nix", "dep:zbus"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -16,6 +16,7 @@ serde_json = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = { version = "0.30", features = ["ioctl", "fs", "poll"], optional = true }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
 
 [[bin]]
 name = "tantoctl"
