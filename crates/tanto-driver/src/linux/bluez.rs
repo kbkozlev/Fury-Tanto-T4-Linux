@@ -240,9 +240,10 @@ impl Session {
             .name("tanto-bluetooth".into())
             .spawn(move || {
                 for message in messages.map_while(Result::ok) {
-                    if let Some(event) = read_event(&message, &paths)
-                        && sender.send(event).is_err()
-                    {
+                    let Some(event) = read_event(&message, &paths) else {
+                        continue;
+                    };
+                    if sender.send(event).is_err() {
                         break;
                     }
                 }
