@@ -14,10 +14,28 @@ The button action menu, with the power and sensor settings open:
 | [tanto-driver](crates/tanto-driver) | Profile model, transport-independent packet encoding, Linux hidraw/BlueZ backend and `tantoctl`. No Qt dependency. |
 | [tanto-gui](crates/tanto-gui) | Qt Quick desktop app with a Rust controller. Uses the driver's public API; no USB or Bluetooth implementation of its own. |
 
-## Install a release
+## Install
 
-Download a package from [GitHub Releases](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/latest).
-The v1.2.0 builds target Fedora 45 (x86-64) and Debian 13 (amd64):
+Packages are available for Fedora 45 (x86-64) and Debian 13 (amd64). Add the
+[package repository](https://kbkozlev.github.io/Fury-Tanto-T4-Linux/) to get new
+versions with your normal system updates:
+
+```sh
+# Fedora 45
+sudo dnf config-manager addrepo --from-repofile=https://kbkozlev.github.io/Fury-Tanto-T4-Linux/fury-tanto-t4.repo
+sudo dnf install fury-tanto-t4
+
+# Debian 13
+sudo wget -O /etc/apt/sources.list.d/fury-tanto-t4.sources https://kbkozlev.github.io/Fury-Tanto-T4-Linux/fury-tanto-t4.sources
+sudo apt update
+sudo apt install fury-tanto-t4
+```
+
+On Fedora, `dnf` asks you to accept the signing key the first time. Its
+fingerprint is shown on the repository page.
+
+To install one version without the repository, download a package from [GitHub Releases](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/latest).
+For v1.2.0:
 
 ```sh
 # Fedora 45
@@ -99,6 +117,34 @@ To release a version:
 2. Run `packaging/check-version.sh`, then commit and merge to `master`.
 3. Push a matching tag, such as `v1.2.0`. The workflow creates a draft release
    with both packages and their checksums. Review it and publish it on GitHub.
+
+### Package repository
+
+The [Package repository workflow](.github/workflows/package-repository.yml)
+collects the packages of all published releases, signs them and publishes APT and
+DNF repositories on GitHub Pages. Publishing a release starts it. It can also be
+run by hand from the Actions tab. Pre-releases and drafts are left out.
+
+It needs this setup once:
+
+1. In the repository settings, open **Pages** and set the source to **GitHub
+   Actions**.
+2. Create a signing key that is used for nothing else:
+
+   ```sh
+   (umask 077; export GNUPGHOME=$(mktemp -d)
+    gpg --batch --passphrase '' --quick-generate-key "Fury Tanto T4 packages" rsa4096 sign never
+    gpg --armor --export-secret-keys > ~/fury-tanto-t4-signing-key.asc)
+   ```
+
+3. Under **Secrets and variables → Actions**, add the content of that file as a
+   repository secret named `PACKAGE_SIGNING_KEY`.
+4. Keep the file in a safe place, such as a password manager, and delete the
+   copy. It has no password. Users must add the repository again if the key is
+   ever replaced.
+5. Run the workflow once by hand.
+
+[build-repository.sh](packaging/build-repository.sh) builds the same site locally.
 
 ## Manage a mouse
 
