@@ -356,13 +356,13 @@ impl fmt::Display for ApplyError {
             if self.sent_without_confirmation {
                 return write!(
                     out,
-                    "{report} sent, not confirmed after {} report(s) acknowledged: {}. No retry was attempted.",
-                    self.accepted, self.source
+                    "{report} was sent {WRITE_ATTEMPTS} times, but the mouse did not confirm it: {}. Other settings may already be applied.",
+                    self.source
                 );
             }
             write!(
                 out,
-                "{report} write failed after {} report(s) acknowledged: {}. Settings may be partially applied; no retry was attempted.",
+                "{report} write failed after {} report(s) acknowledged: {}. Settings may be partially applied.",
                 self.accepted, self.source
             )
         } else {
@@ -392,7 +392,7 @@ impl ApplyError {
     }
 }
 
-/// Apply a validated profile in order. Never retry a write after an error.
+/// Apply a validated profile in order.
 pub(super) fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
     with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
 }
@@ -432,7 +432,7 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
         .map_err(|(_, error)| before_write(error.into()))?;
     send_reports(reports, |report| {
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
-            repeat_unconfirmed(|| send_macro(&mut file, &parts))?;
+            send_macro(&mut file, &parts)?;
         } else {
             discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
             set_feature(&file, report.bytes()).map_err(ReportFailure::Transfer)?;
@@ -446,22 +446,6 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
 }
 
 const MACRO_PART_INTERVAL: Duration = Duration::from_millis(200);
-const MACRO_ATTEMPTS: usize = 5;
-
-/// The receiver sometimes loses one part of a macro. The mouse then rejects it and
-/// keeps the previous one, so it is safe to send the whole macro again.
-fn repeat_unconfirmed(
-    mut send: impl FnMut() -> Result<(), ReportFailure>,
-) -> Result<(), ReportFailure> {
-    for _ in 1..MACRO_ATTEMPTS {
-        match send() {
-            Err(ReportFailure::Receipt(_)) => {}
-            result => return result,
-        }
-    }
-    send()
-}
-
 fn send_macro(file: &mut File, parts: &[[u8; MACRO_PART_LENGTH]]) -> Result<(), ReportFailure> {
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
@@ -561,12 +545,30 @@ pub(super) enum ReportFailure {
     Receipt(io::Error),
 }
 
+const WRITE_ATTEMPTS: usize = 5;
+
+/// The receiver sometimes loses a report, part of a macro or the receipt. Every
+/// report sets fixed values, so it is safe to send it again. A transfer that the
+/// system could not make is not repeated: the mouse is gone.
+fn repeat_unconfirmed(
+    mut send: impl FnMut() -> Result<(), ReportFailure>,
+) -> Result<(), ReportFailure> {
+    for _ in 1..WRITE_ATTEMPTS {
+        match send() {
+            Err(ReportFailure::Receipt(_)) => {}
+            result => return result,
+        }
+    }
+    send()
+}
+
+/// Send each report until the mouse confirms it, and stop at the first failure.
 pub(super) fn send_reports(
     reports: &[Report],
     mut send: impl FnMut(&Report) -> Result<(), ReportFailure>,
 ) -> Result<(), ApplyError> {
     for (accepted, report) in reports.iter().enumerate() {
-        send(report).map_err(|failure| ApplyError {
+        repeat_unconfirmed(|| send(report)).map_err(|failure| ApplyError {
             accepted,
             failed_report: Some(report.name()),
             sent_without_confirmation: matches!(failure, ReportFailure::Receipt(_)),
@@ -828,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn stops_at_first_failure_without_retry() {
+    fn stops_at_the_first_report_that_is_never_confirmed() {
         let profile = PreparedProfile::new(&Profile::main()).unwrap();
         let mut seen = Vec::new();
         let error = send_reports(profile.reports(), |report| {
@@ -842,14 +844,27 @@ mod tests {
             Ok(())
         })
         .unwrap_err();
-        assert_eq!(seen, [4, 5]);
+        assert_eq!(seen, [4, 5, 5, 5, 5, 5]);
         assert_eq!(error.accepted, 1);
         assert_eq!(error.failed_report, Some("Power"));
         assert!(error.sent_without_confirmation);
+        assert!(error.to_string().contains("sent 5 times"));
+
+        // One lost receipt does not stop the rest of the profile.
+        seen.clear();
+        send_reports(profile.reports(), |report| {
+            seen.push(report.bytes()[0]);
+            if seen == [4, 5] {
+                return Err(ReportFailure::Receipt(io::Error::other("lost")));
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(seen, [4, 5, 5, 6, 8]);
     }
 
     #[test]
-    fn repeats_a_macro_only_while_it_is_not_confirmed() {
+    fn repeats_a_report_only_while_it_is_not_confirmed() {
         let run = |results: &mut Vec<Result<(), ReportFailure>>| {
             let before = results.len();
             let result = repeat_unconfirmed(|| results.remove(0));
@@ -868,7 +883,7 @@ mod tests {
         ));
         assert!(matches!(
             run(&mut (0..9).map(|_| lost()).collect()),
-            (Err(ReportFailure::Receipt(_)), MACRO_ATTEMPTS)
+            (Err(ReportFailure::Receipt(_)), WRITE_ATTEMPTS)
         ));
     }
 

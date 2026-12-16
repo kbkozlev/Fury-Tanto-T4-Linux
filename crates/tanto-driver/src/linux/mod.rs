@@ -40,8 +40,7 @@ impl Device {
         }
     }
 
-    /// Apply the blocks this connection supports. Only macros are sent again after an
-    /// error.
+    /// Apply the blocks this connection supports.
     pub fn apply(&self, prepared: &PreparedProfile) -> Result<(), ApplyError> {
         match self {
             Self::Usb(device) => hid::apply(device, prepared),

@@ -111,9 +111,10 @@ usages, named after the US keyboard layout:
   the waiting settings.
 - Each report replaces a complete block. Unset fields use the built-in Main
   write templates, not retained device values. Writes wait for a matching
-  device receipt and pause 500 ms between blocks. A failed transfer or a
-  missing receipt stops the queue until you retry. A receipt is not a
-  settings readback.
+  device receipt and pause 500 ms between blocks. The receiver
+  sometimes loses a report or its receipt, so a report without one is sent up to
+  five times. After that, or when a transfer fails, the queue stops until you
+  retry. A receipt is not a settings readback.
 - The app cannot read the settings stored in the mouse.
 
 ## Profiles
