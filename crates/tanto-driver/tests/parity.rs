@@ -124,7 +124,7 @@ fn rejects_local_only_and_invalid_values_before_any_transport() {
     );
 
     profile.active_stage = Some(2);
-    profile.forward_action = Some(0x0a);
+    profile.forward_action = Some(0x0f);
     assert!(
         PreparedProfile::new(&profile)
             .unwrap_err()
@@ -149,6 +149,21 @@ fn lift_off_distance_does_not_block_or_change_the_reports() {
         let with = PreparedProfile::new(&profile).unwrap();
         assert_eq!(with.reports(), without.reports());
     }
+}
+
+#[test]
+fn encodes_repeated_click_also_from_windows_profiles() {
+    let mut profile = Profile::main();
+    profile.forward_action = Some(0x0a);
+    assert_eq!(button_bytes(&profile, 6), [0x08, 0, 0]);
+
+    let mut windows = vec![0; 0x80e0];
+    windows[0x8c4] = 16; // 800 DPI in the first stage.
+    windows[0x904] = 1;
+    windows[0x9a1] = 0x01; // Left click on the left button.
+    windows[0x9a1 + 7 * 0x4f8] = 0x0a;
+    let imported = Profile::from_windows(&windows).unwrap();
+    assert_eq!(button_bytes(&imported, 7), [0x08, 0, 0]);
 }
 
 fn button_bytes(profile: &Profile, slot: usize) -> [u8; 3] {

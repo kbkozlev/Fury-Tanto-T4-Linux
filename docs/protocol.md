@@ -84,7 +84,7 @@ from slot 5 (**tested**).
 | --- | --- | --- |
 | Keyboard shortcut | `11 modifiers key` | App |
 | Macro | `12 00 slot+1`, with the macro sent in report `0x09` | Tested |
-| Repeated click ("fire button") | `08 00 00` | App |
+| Repeated click ("fire button") | `08 00 00`. Sends left clicks while the button is held, about 13 per second | Tested |
 | Temporary DPI ("sniper button") | `10 00 03` | App |
 
 Modifiers are the sum of 1 Ctrl, 2 Shift, 4 Alt and 8 Meta. The key is a HID

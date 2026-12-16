@@ -55,7 +55,7 @@ pub const ACTIONS: &[(u8, &str, Option<[u8; 3]>)] = &[
     (0x07, "Increase DPI", Some([0x0e, 0, 0])),
     (0x08, "Decrease DPI", Some([0x0f, 0, 0])),
     (0x09, "Double click", Some([0x07, 0, 0])),
-    (0x0a, "Repeated click (parameters not imported)", None),
+    (0x0a, "Repeated click", Some([0x08, 0, 0])),
     (0x0b, "Scroll up", Some([0x09, 0, 0])),
     (0x0c, "Scroll down", Some([0x0a, 0, 0])),
     (0x0d, "Wheel tilt left", Some([0x0b, 0, 0])),
