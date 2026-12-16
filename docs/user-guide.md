@@ -118,7 +118,7 @@ usages, named after the US keyboard layout:
 - A mouse that has not been used for the sleep time and the hibernation time
   together turns its radio off. Over the receiver the app then says that the mouse
   is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
-  the app sends the waiting settings by itself.
+  the app sends the waiting settings by itself. Over the cable it stays awake.
 - The app cannot read the settings stored in the mouse.
 
 ## Profiles
