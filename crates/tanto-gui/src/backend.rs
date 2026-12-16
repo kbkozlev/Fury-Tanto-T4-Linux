@@ -61,8 +61,9 @@ impl Target {
         self.supports_report(0x06)
     }
 
-    pub fn write_report(&self, report: &Report) -> Result<String, String> {
-        let name = report.name();
+    /// Write one settings block. Its first report gives it its name.
+    pub fn write_block(&self, reports: &[Report]) -> Result<String, String> {
+        let name = reports.first().map_or("Nothing", Report::name);
         match self {
             Self::Demo => Ok(format!(
                 "Demo: {name} report validated. No hardware was contacted."
@@ -70,7 +71,7 @@ impl Target {
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
                 device
-                    .apply_report(report)
+                    .apply_reports(reports)
                     .map_err(|error| error.to_string())?;
                 Ok(format!(
                     "Device acknowledged: {name}. Stored settings were not read back."

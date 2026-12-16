@@ -123,7 +123,7 @@ fn rejects_local_only_and_invalid_values_before_any_transport() {
     );
 
     profile.active_stage = Some(2);
-    profile.forward_action = Some(0x11);
+    profile.forward_action = Some(0x0a);
     assert!(
         PreparedProfile::new(&profile)
             .unwrap_err()

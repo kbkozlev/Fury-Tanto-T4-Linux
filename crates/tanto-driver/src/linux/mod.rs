@@ -40,7 +40,8 @@ impl Device {
         }
     }
 
-    /// Apply the blocks this connection supports. Never retry a write after an error.
+    /// Apply the blocks this connection supports. Only macros are sent again after an
+    /// error.
     pub fn apply(&self, prepared: &PreparedProfile) -> Result<(), ApplyError> {
         match self {
             Self::Usb(device) => hid::apply(device, prepared),
@@ -51,15 +52,16 @@ impl Device {
         }
     }
 
-    /// Apply one settings block and wait for its device receipt.
-    pub fn apply_report(&self, report: &Report) -> Result<(), ApplyError> {
-        if !self.supports_report(report.bytes()[0]) {
-            return Err(ApplyError::before_write(io::Error::other(format!(
-                "The {} report is not supported on this connection.",
-                report.name()
-            ))));
+    /// Send reports in order, waiting for the device receipt of each.
+    pub fn apply_reports(&self, reports: &[Report]) -> Result<(), ApplyError> {
+        for report in reports {
+            if !self.supports_report(report.bytes()[0]) {
+                return Err(ApplyError::before_write(io::Error::other(format!(
+                    "The {} report is not supported on this connection.",
+                    report.name()
+                ))));
+            }
         }
-        let reports = std::slice::from_ref(report);
         match self {
             Self::Usb(device) => hid::apply_reports(device, reports),
             Self::Bluetooth(device) => bluez::apply_reports(device, reports),
@@ -69,7 +71,7 @@ impl Device {
     /// Update only the polling rate without replacing the other settings blocks.
     pub fn set_polling(&self, rate: u16) -> Result<(), String> {
         let report = polling_report(rate)?;
-        self.apply_report(&report)
+        self.apply_reports(&[report])
             .map_err(|error| error.to_string())
     }
 

@@ -7,8 +7,10 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, import_windows_macro};
-use tanto_driver::protocol::prepare_report;
+use tanto_driver::profile::{
+    CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, import_windows_macro,
+};
+use tanto_driver::protocol::prepare_block;
 use tanto_driver::{ACTIONS, BUTTON_NAMES, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
@@ -254,7 +256,7 @@ fn controls_json() -> String {
             json!({
                 "code": id,
                 "label": label,
-                "writable": wire.is_some() || *id == CUSTOM_SHORTCUT,
+                "writable": wire.is_some() || [CUSTOM_SHORTCUT, MACRO].contains(id),
             })
         })
         .collect();
@@ -677,19 +679,19 @@ impl ffi::Editor {
                     _ => {}
                 }
             }
-            let report = prepare_report(&profile, report_id)?;
-            Ok((target, report))
+            let reports = prepare_block(&profile, report_id)?;
+            Ok((target, reports))
         });
         match result {
-            Ok((target, report)) => {
+            Ok((target, reports)) => {
                 if report_id == 0x04 {
                     self.as_mut().set_live_dpi_stage(0);
                 }
                 self.as_mut()
-                    .set_status(QString::from(&format!("Applying {}…", report.name())));
+                    .set_status(QString::from(&format!("Applying {}…", reports[0].name())));
                 self.as_mut().set_live_writing(true);
                 self.as_mut()
-                    .start_job(move || JobResult::Write(target.write_report(&report)));
+                    .start_job(move || JobResult::Write(target.write_block(&reports)));
                 if self.rust().busy {
                     true
                 } else {
@@ -719,7 +721,7 @@ impl ffi::Editor {
             profile.macros.push(entry);
             profile.to_json()
         });
-        self.profile_result(result, "Macro imported for local editing only.")
+        self.profile_result(result, "Macro imported.")
     }
 
     fn edit_macro(
@@ -751,7 +753,7 @@ impl ffi::Editor {
             }
             profile.to_json()
         });
-        self.profile_result(result, "Macro updated in this local profile.")
+        self.profile_result(result, "Macro updated.")
     }
 
     fn remove_macro(self: Pin<&mut Self>, data: &QString, index: i32) -> QString {
@@ -769,7 +771,7 @@ impl ffi::Editor {
             profile.macros.remove(index);
             profile.to_json()
         });
-        self.profile_result(result, "Macro removed from this local profile.")
+        self.profile_result(result, "Macro removed.")
     }
 
     fn profile_result(

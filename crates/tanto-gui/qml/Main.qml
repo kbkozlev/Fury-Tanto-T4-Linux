@@ -187,12 +187,15 @@ ApplicationWindow {
             return
         profile = updated
         dirty = true
-        if (report) {
-            if (!liveQueue.includes(report))
-                liveQueue = liveQueue.concat(report)
-            livePaused = false
-            liveApplyTimer.restart()
-        }
+        if (report)
+            queueReport(report)
+    }
+
+    function queueReport(report) {
+        if (!liveQueue.includes(report))
+            liveQueue = liveQueue.concat(report)
+        livePaused = false
+        liveApplyTimer.restart()
     }
 
     function loadLocal(data, name, changed) {
@@ -324,8 +327,12 @@ ApplicationWindow {
             updated.forward_action = code
         else
             updated.back_action = code
-        if (code !== 17)
+        if (code !== 17) {
             updated.macro_bindings[index] = null
+            updated.macro_repeats[index] = {
+                times: 1
+            }
+        }
         if (code !== 16)
             updated.shortcuts[index] = null
     }
@@ -356,9 +363,30 @@ ApplicationWindow {
             shortcutDialog.edit(index)
             return
         }
+        // A macro is sent once it is chosen; see setMacro.
         edit(updated => {
             writeAction(updated, index, action)
-        }, 0x08)
+        }, action === 17 ? 0 : 0x08)
+        if (action === 17 && profile.macros.length === 0)
+            macroManager.open()
+    }
+
+    function setMacro(index, name) {
+        edit(updated => {
+            updated.macro_bindings[index] = name
+        }, name ? 0x08 : 0)
+    }
+
+    function setMacroRepeat(index, repeat) {
+        edit(updated => {
+            updated.macro_repeats[index] = repeat
+        }, profile.macro_bindings[index] ? 0x08 : 0)
+    }
+
+    // The mouse has its own copy of each macro that a button plays.
+    function macroEdited(name) {
+        if (profile.macro_bindings.includes(name))
+            queueReport(0x08)
     }
 
     function selectMacro(index) {

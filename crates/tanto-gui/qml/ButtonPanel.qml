@@ -129,18 +129,13 @@ ScrollView {
                         }
                     }
 
-                    SettingChoice {
+                    MacroSetting {
+                        app: panel.app
+                        controlIndex: buttonRow.controlIndex
                         visible: app.actionCode(buttonRow.controlIndex) === 17
+                        Layout.fillWidth: true
                         Layout.leftMargin: 34
                         Layout.bottomMargin: 8
-                        label: "Macro"
-                        help: "Records the macro for this button in the profile only. The mouse cannot run it yet."
-                        labelWidth: 45
-                        choices: ["None"].concat(app.profile.macros.map(entry => entry.name))
-                        selection: Math.max(0, choices.indexOf(app.profile.macro_bindings[buttonRow.controlIndex]))
-                        onChosen: choice => app.edit(updated => {
-                                updated.macro_bindings[buttonRow.controlIndex] = choice ? updated.macros[choice - 1].name : null
-                            })
                     }
 
                     Rectangle {
@@ -158,7 +153,7 @@ ScrollView {
                 enabled: !controller.busy
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Create or edit sequences of key presses and clicks stored in your profile."
+                ToolTip.text: "Create or edit sequences of key presses and clicks."
                 onClicked: panel.macrosRequested()
             }
         }

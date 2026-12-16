@@ -57,6 +57,25 @@ impl Macro {
     }
 }
 
+/// How often the mouse plays a macro when its button is pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MacroRepeat {
+    Times(u8),
+    /// Until any mouse button is pressed.
+    UntilPressed,
+    WhileHeld,
+}
+
+impl Default for MacroRepeat {
+    fn default() -> Self {
+        Self::Times(1)
+    }
+}
+
+/// The profile action that plays the macro bound to a button.
+pub const MACRO: u8 = 0x11;
+
 /// The profile action that sends a button's own [`Shortcut`].
 pub const CUSTOM_SHORTCUT: u8 = 0x10;
 
@@ -94,6 +113,9 @@ pub struct Profile {
     pub macros: Vec<Macro>,
     #[serde(default)]
     pub macro_bindings: [Option<String>; 6],
+    /// Used only for buttons set to [`MACRO`].
+    #[serde(default)]
+    pub macro_repeats: [MacroRepeat; 6],
     /// Keys for buttons set to [`CUSTOM_SHORTCUT`].
     #[serde(default)]
     pub shortcuts: [Option<Shortcut>; 6],
@@ -194,10 +216,13 @@ impl Profile {
         }
         for (action, binding) in self.button_actions().into_iter().zip(&self.macro_bindings) {
             if let Some(name) = binding {
-                if action != Some(0x11) || !names.contains(name.as_str()) {
+                if action != Some(MACRO) || !names.contains(name.as_str()) {
                     return Err("A button refers to an unavailable macro.".into());
                 }
             }
+        }
+        if self.macro_repeats.contains(&MacroRepeat::Times(0)) {
+            return Err("A macro must run at least once.".into());
         }
         for (action, shortcut) in self.button_actions().into_iter().zip(self.shortcuts) {
             if shortcut
@@ -335,7 +360,7 @@ impl Profile {
                 // Keep the rest of the profile if this key is not supported.
                 profile.shortcuts[index] = Some(shortcut).filter(|keys| keys.is_valid());
             }
-            if actions[index] != Some(0x11) {
+            if actions[index] != Some(MACRO) {
                 continue;
             }
             let base = 0x9a0 + slot * 0x4f8;
@@ -365,6 +390,11 @@ impl Profile {
                 }
             }
             profile.macro_bindings[index] = Some(name);
+            profile.macro_repeats[index] = match data[base + 0xc] {
+                1 => MacroRepeat::UntilPressed,
+                2 => MacroRepeat::WhileHeld,
+                _ => MacroRepeat::Times(data[base + 0x40].max(1)),
+            };
         }
         profile.validate()?;
         Ok(profile)

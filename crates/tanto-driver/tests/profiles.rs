@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, Profile, Shortcut};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, Macro, MacroEvent, MacroRepeat, Profile, Shortcut};
 
 #[test]
 fn round_trips_original_profile_format_and_reads_old_hibernation_key() {
@@ -51,12 +51,17 @@ fn imports_windows_profile_with_a_macro_without_treating_it_as_wire_data() {
     data[base + 1] = 0x11;
     data[base + 0x10..base + 0x14].copy_from_slice(b"Test");
     data[base + 0x44] = 1;
+    data[base + 0x40] = 3;
     data[base + 0x440..base + 0x444].copy_from_slice(&[4, 1, 5, 0]);
     let profile = Profile::from_windows(&data).unwrap();
     assert_eq!(profile.stages[0].dpi, Some(10100));
     assert_eq!(profile.active_stage, Some(1));
     assert_eq!(profile.advanced.sleep_seconds, Some(30));
     assert_eq!(profile.macro_bindings[4].as_deref(), Some("Test"));
+    assert_eq!(profile.macro_repeats[4], MacroRepeat::Times(3));
+    data[base + 0xc] = 2;
+    let held = Profile::from_windows(&data).unwrap();
+    assert_eq!(held.macro_repeats[4], MacroRepeat::WhileHeld);
     assert_eq!(
         profile.macros[0].events[0],
         MacroEvent {

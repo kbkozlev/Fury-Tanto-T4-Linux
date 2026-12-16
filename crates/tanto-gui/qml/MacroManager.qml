@@ -26,7 +26,7 @@ Dialog {
         enabled: !controller.busy
 
         Label {
-            text: "Macros are only stored in the profile file. They are not sent to the mouse, and this app does not play them, so a button set to Macro will not run one yet."
+            text: "Macros are saved in the profile. To use one, set a button to Macro and choose it there. The mouse stores its own copy and plays it."
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }
@@ -34,6 +34,7 @@ Dialog {
             Layout.fillWidth: true
             ComboBox {
                 id: macroPicker
+                objectName: "macroPicker"
                 Layout.fillWidth: true
                 Accessible.name: "Select local macro"
                 model: ["New macro"].concat(app.profile.macros.map(entry => entry.name))
@@ -55,6 +56,7 @@ Dialog {
         }
         TextField {
             id: macroName
+            objectName: "macroName"
             Layout.fillWidth: true
             Accessible.name: "Macro name"
             placeholderText: "Macro name"
@@ -66,6 +68,7 @@ Dialog {
             Layout.preferredHeight: 170
             TextArea {
                 id: macroEvents
+                objectName: "macroEvents"
                 Accessible.name: "Macro events"
                 font.family: "monospace"
                 placeholderText: "press 0x04 0\nrelease 0x04 40"
@@ -76,19 +79,22 @@ Dialog {
             }
         }
         Label {
-            text: "One event per line: press or release, hex key code, delay in milliseconds."
+            text: "One step per line: press or release, hex key code, and the delay after it in milliseconds, in steps of 10. The mouse takes up to 50 steps; a delay above 1270 ms counts as an extra one."
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }
         RowLayout {
             Button {
+                objectName: "keepMacro"
                 text: "Keep macro in profile"
                 enabled: app.macroChanged
                 onClicked: {
                     const index = app.macroIndex < 0 ? app.profile.macros.length : app.macroIndex
                     const result = controller.editMacro(app.serialise(), app.macroIndex, macroName.text, macroEvents.text)
-                    if (app.loadLocal(result, app.profileName, true))
+                    if (app.loadLocal(result, app.profileName, true)) {
                         app.selectMacro(index)
+                        app.macroEdited(app.profile.macros[index].name)
+                    }
                 }
             }
             Button {

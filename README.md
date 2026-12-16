@@ -14,15 +14,15 @@ The button action menu, with the power and sensor settings open:
 - Seven DPI stages from 50 to 12,000 DPI, with the mouse's current stage shown live
 - Battery level and charging state, over USB, the 2.4 GHz receiver and Bluetooth
 - Button assignments: clicks, scrolling, media keys, ready-made and custom shortcuts
+- Macros that the mouse stores and plays itself
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
 - Profiles, with import of the Windows app's `.pro` and `.macro` files
 - Changes are applied to the mouse as you make them
 
 The goal is to match Fury's Windows app and then go further where the mouse allows
-it. Macros can be edited but not sent to the mouse yet. Over Bluetooth the mouse
-always runs at about 133 Hz, so the polling rate can only be set over USB or the
-receiver. See the [issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues)
-for what is planned.
+it. Over Bluetooth the mouse always runs at about 133 Hz, so the polling rate can only
+be set over USB or the receiver. See the
+[issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues) for what is planned.
 
 ## Install
 

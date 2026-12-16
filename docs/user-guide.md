@@ -19,10 +19,22 @@ guide and for reporting a problem.
   shortcut does depends on your desktop. They have not all been tried on a mouse yet.
 - At least one button must be set to **Left click**. To move it, assign it to
   another button first.
-- Macros and unsupported imported actions are kept in the local profile but cannot be
-  sent to the mouse yet. The app does not play macros on the computer either. A button set to a macro or an unsupported action
-  stops the whole button block from being applied; the other settings still
-  are.
+- Unsupported imported actions are kept in the local profile but cannot be sent to
+  the mouse yet. A button set to one stops the whole button block from being
+  applied; the other settings still are.
+
+## Macros
+
+- Create macros in the **Macro manager**. Each line is one step: `press` or
+  `release`, a key code and the delay after it in milliseconds. `press 0x04 50`
+  presses A and waits 50 ms. Key codes are HID usages; `0xf1` to `0xf5` are the
+  left, right, middle, back and forward mouse buttons.
+- Set a button to **Macro**, then choose the macro and how often it runs: a number
+  of times, until any mouse button is pressed, or while you hold the button.
+- The mouse stores its own copy and plays it without the app. When you change a
+  macro that a button uses, the app sends it again.
+- The mouse takes up to 50 steps per macro and delays in steps of 10 ms. It plays
+  them about 4% faster than set. Every pressed key must also be released.
 
 ## DPI
 
