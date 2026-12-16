@@ -122,7 +122,6 @@ last part has `0c`, the bytes it uses. Over Bluetooth all 131 bytes go in one wr
 The mouse answers once, after the last part, with `03 10 50 status 09`. The
 receiver sometimes loses a part: 2 of 28 macros were rejected with status 1. The
 mouse then keeps the previous macro, and sending the whole macro again works.
-This driver tries up to five times; the Windows app up to 10 times.
 
 ## Messages from the mouse
 
@@ -139,7 +138,9 @@ A receipt only says that the mouse accepted the report.
 
 This driver waits for the receipt and then 500 ms before the next report. The
 Windows app repeats a write over the receiver up to 10 times, 500 ms apart, until
-the mouse confirms it.
+the mouse confirms it. Receipts do go missing over the receiver: one polling
+write had taken effect without a receipt, and a power write was confirmed when it was
+repeated. This driver sends a report up to five times until it is confirmed.
 
 ## Bluetooth
 
