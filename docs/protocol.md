@@ -89,8 +89,9 @@ usage code. The remaining actions are in the `ACTIONS` table.
 ### Macros, `0x09`
 
 The mouse stores and plays macros itself. One report is sent for each button that
-runs a macro, after the button report. Tested over the receiver, except for the
-wired details and the second half of the wait step.
+runs a macro, after the button report. Macros were tested over the cable, the
+receiver and Bluetooth. The repeat modes and the timing were measured over the
+receiver only.
 
 | Byte | Content |
 | --- | --- |
@@ -116,7 +117,7 @@ always sets bit 0 of a delay, but the mouse also accepts even values.
 The report is longer than the 64 bytes that the interface takes, so it is sent in
 three Feature Reports, 200 ms apart: `09 length slot+1 part`, with parts 0–2, and
 then 60 bytes of the data from byte 3. The length is `40`. For the receiver, the
-last part has `0c`, the bytes it uses.
+last part has `0c`, the bytes it uses. Over Bluetooth all 131 bytes go in one write.
 
 The mouse answers once, after the last part, with `03 10 50 status 09`. The
 receiver sometimes loses a part: 2 of 28 macros were rejected with status 1. The
@@ -148,7 +149,7 @@ the mouse confirms it.
 | `0xfee4` | Notify. Sends the same messages as over USB, without the leading `03` |
 
 Both belong to service `0xfee0`, which also has `0xfee1` (read), `0xfee2` (write
-without response) and `0xfee5` (indicate). Their use is unknown. DPI, power and button reports work (**tested**).
+without response) and `0xfee5` (indicate). Their use is unknown. DPI, power, button and macro reports work (**tested**).
 The mouse's Bluetooth HID descriptor has no Feature Reports, so hidraw cannot
 configure it.
 
