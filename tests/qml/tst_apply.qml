@@ -120,7 +120,7 @@ AppTest {
         editor.writes = []
         editor.mouseHeard()
         compare(sentReports(), [dpi, power, polling, buttons])
-        compare(control("notice").warning, false)
+        tryCompare(control("notice"), "warning", false)
     }
 
     // The mouse is awake and keeps sending messages, so it must not be asked again.
