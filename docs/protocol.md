@@ -187,6 +187,9 @@ measurement gave 120 reports per second at 125 Hz, 247 at 250 Hz, 492 at 500 Hz 
 
 ## Files of the Windows app
 
+All numbers are little-endian. Names are UTF-16 text. This was checked with files
+exported by the app; two of them are in `crates/tanto-driver/tests/data`.
+
 In a `.pro` file, the record of each button starts at `0x9a0 + slot * 0x4f8`,
 with the DPI button in slot 3:
 
@@ -201,7 +204,26 @@ with the DPI button in slot 3:
 | `+0x44` | Number of macro events |
 | `+0x440` | Macro events |
 
-The lift-off value is at `0x8b4`.
+Four bytes describe a macro event: the key code, 1 for pressed or 2 for released, and
+the delay in milliseconds.
+
+The other settings are 32-bit numbers:
+
+| Offset | Content |
+| --- | --- |
+| `0x8b4` | Lift-off distance. The app has no control for it |
+| `0x8c4` | DPI code of each stage |
+| `0x904` | Whether each stage is on |
+| `0x92c` | Hibernation, in minutes |
+| `0x930` | Sleep, in units of 30 seconds |
+| `0x934` | Active stage, from 0 |
+| `0x938` | Polling rate: 0 to 3 for 125, 250, 500 and 1000 Hz |
+| `0x940` | Ripple control |
+| `0x944` | Angle snapping |
+| `0x958` | Debounce, in units of 2 ms |
+
+A `.macro` file has 240 bytes: the name at `0x0`, the number of events at `0x34` and
+the events from `0x38`.
 
 ## Open questions
 
