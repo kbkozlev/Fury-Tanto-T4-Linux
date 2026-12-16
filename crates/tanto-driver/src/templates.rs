@@ -76,7 +76,8 @@ pub const ACTIONS: &[(u8, &str, Option<[u8; 3]>)] = &[
     (0x2a, "Close window (Alt+F4)", Some([0x11, 0x04, 0x3d])),
     (0x2b, "Switch window (Alt+Tab)", Some([0x11, 0x04, 0x2b])),
     (0x2c, "Show desktop (Meta+D)", Some([0x11, 0x08, 0x07])),
-    (0x2d, "Run dialog (Meta+R)", Some([0x11, 0x08, 0x15])),
+    // The Windows app sends Meta+R. On KDE that starts a screen recording.
+    (0x2d, "Run dialog (Alt+F2)", Some([0x11, 0x04, 0x3b])),
     (0x2e, "Lock screen (Meta+L)", Some([0x11, 0x08, 0x0f])),
     (0x32, "Screenshot (Meta+Shift+S)", Some([0x11, 0x0a, 0x16])),
     (0x40, "Open media player", Some([0x15, 0, 0])),
