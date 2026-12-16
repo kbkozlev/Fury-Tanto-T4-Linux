@@ -12,8 +12,12 @@ behaviour lives:
 
 Cargo finds Rust tests only inside their crate, so they are not in this folder.
 
-All of these run on GitHub for every pull request. Tests never reach a real mouse.
-Try changes to what is sent to the mouse by hand, and say so in the pull request.
+GitHub runs the Rust and window tests for every pull request, on Fedora and Debian.
+It builds and tests the packages when a pull request changes packaging files,
+dependencies or the workflows, and for every release.
+
+Tests never reach a real mouse. Try changes to what is sent to the mouse by hand,
+and say so in the pull request.
 
 ## Window tests
 

@@ -2,6 +2,9 @@ name: Tests
 
 # Every pull request must pass. Branch protection requires only "All tests", so
 # jobs can be added or renamed here without changing the repository settings.
+#
+# The packages are built only when a change can affect them. Preparing a release
+# changes the version in the packaging files, so it always builds them too.
 on:
   pull_request:
   push:
@@ -14,9 +17,37 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Smaller and faster builds. Only the checks here use them, not the packages.
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  code:
-    name: Code checks
+  changes:
+    name: Find changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.files.outputs.packages }}
+    steps:
+      # For a pull request this is the merge with master, so its first parent is
+      # master. After merging to master it is the previous state of master.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Check for files that affect the packages
+        id: files
+        run: |
+          git diff --name-only HEAD^1 HEAD > changed
+          cat changed
+          if grep -qE '^(packaging|debian|tests/packaging|crates/tanto-gui/desktop)/|(^|/)(Cargo\.(toml|lock)|build\.rs)$|^\.github/workflows/(tests|build-packages)\.yml$' changed; then
+            echo packages=true >> "$GITHUB_OUTPUT"
+          else
+            echo packages=false >> "$GITHUB_OUTPUT"
+          fi
+
+  fedora:
+    name: Code checks on Fedora 45
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container: registry.fedoraproject.org/fedora:45
@@ -24,22 +55,69 @@ jobs:
       QMAKE: /usr/bin/qmake6
     steps:
       - name: Install tools
-        run: dnf -y install git-core rpm-build 'dnf-command(builddep)' clippy rustfmt ShellCheck
+        run: dnf -y install git-core rpm-build 'dnf-command(builddep)' clippy rustfmt ShellCheck tar zstd
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install build dependencies
         run: dnf -y builddep packaging/fury-tanto-t4.spec
+      - name: Find tool versions
+        id: tools
+        run: echo "versions=$(rustc --version | cut -d' ' -f2)-qt$(qmake6 -query QT_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: fedora45-${{ steps.tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
       - name: Formatting
         run: cargo fmt --all --check
       - name: Clippy
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo clippy --locked --workspace --no-default-features --all-targets -- -D warnings
-      - name: Driver tests without hardware support
-        run: cargo test --locked -p tanto-driver --no-default-features
+      - name: Rust tests
+        run: |
+          cargo test --locked --workspace
+          cargo test --locked -p tanto-driver --no-default-features
+      - name: App starts
+        run: |
+          cargo build --locked --workspace
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software target/debug/tanto-gui --smoke-test
       - name: Version script
         run: tests/packaging/set-version.sh
       - name: Shell scripts
         run: shellcheck packaging/*.sh tests/*/*.sh debian/postinst debian/postrm
+
+  # Debian has an older Rust and Qt than Fedora.
+  debian:
+    name: Code checks on Debian 13
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: docker.io/library/debian:13
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      QMAKE: /usr/bin/qmake6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends ca-certificates build-essential zstd
+          apt-get -y build-dep --no-install-recommends ./
+      - name: Find tool versions
+        id: tools
+        run: echo "versions=$(rustc --version | cut -d' ' -f2)-qt$(qmake6 -query QT_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: debian13-${{ steps.tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+      - name: Rust tests
+        run: cargo test --locked --workspace
+      - name: App starts
+        run: |
+          cargo build --locked --workspace
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software target/debug/tanto-gui --smoke-test
 
   window-fedora:
     name: Window tests on Fedora 45
@@ -74,20 +152,27 @@ jobs:
 
   packages:
     name: Packages
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
     uses: ./.github/workflows/build-packages.yml
 
   all:
     name: All tests
     if: always()
-    needs: [code, window-fedora, window-debian, packages]
+    needs: [changes, fedora, debian, window-fedora, window-debian, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check the results
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.changes.result }} ${{ needs.fedora.result }} ${{ needs.debian.result }} ${{ needs.window-fedora.result }} ${{ needs.window-debian.result }}
+          PACKAGES: ${{ needs.packages.result }}
+          PACKAGES_NEEDED: ${{ needs.changes.outputs.packages }}
         run: |
-          echo "$RESULTS"
+          echo "Checks: $RESULTS. Packages: $PACKAGES, needed: $PACKAGES_NEEDED."
           for result in $RESULTS; do
             test "$result" = success
           done
+          if [ "$PACKAGES_NEEDED" != false ] || [ "$PACKAGES" != skipped ]; then
+            test "$PACKAGES" = success
+          fi
