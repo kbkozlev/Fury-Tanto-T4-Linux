@@ -86,13 +86,28 @@ ScrollView {
             }
             NumericSetting {
                 label: "Hibernation (min)"
-                help: "How long the mouse stays idle before entering deeper power saving."
+                help: "How long the mouse sleeps before it turns its radio off. Moving it wakes it up."
                 low: 1
                 high: 60
                 step: 1
                 number: app.profile.advanced.hibernation_minutes
                 onSliderActivityChanged: active => app.sliderActivityChanged(active)
                 onValueEdited: value => app.edit(updated => updated.advanced.hibernation_minutes = value, 0x05)
+            }
+            // The mouse counts the hibernation time from the moment it falls asleep.
+            Label {
+                objectName: "powerSummary"
+                readonly property var sleep: app.profile.advanced.sleep_seconds
+                readonly property var hibernation: app.profile.advanced.hibernation_minutes
+                readonly property string sleepText: [
+                    sleep >= 60 ? Math.floor(sleep / 60) + " min" : "",
+                    sleep % 60 ? sleep % 60 + " s" : ""
+                ].filter(part => part).join(" ")
+                visible: sleep > 0 && hibernation > 0
+                text: "Sleeps after " + sleepText + " without movement, hibernates " + hibernation + " min later."
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.midlight
             }
         }
 

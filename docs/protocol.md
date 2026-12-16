@@ -144,7 +144,8 @@ repeated. This driver sends a report up to five times until it is confirmed.
 
 ## Sleep and hibernation
 
-Measured on a mouse with sleep at 30 seconds and hibernation at 1 and 2 minutes.
+Measured on a mouse with sleep at 30 seconds and hibernation at 1 and 2 minutes,
+and over the receiver also with sleep at 2 minutes and hibernation at 1 minute.
 Not measured over the cable.
 
 | State | 2.4 GHz receiver | Bluetooth |
@@ -153,7 +154,8 @@ Not measured over the cable.
 | Hibernating | No messages, and settings are not confirmed | Disconnected |
 
 Hibernation starts after the sleep time and the hibernation time together, counted
-from the last movement. Moving the mouse wakes it, and it then sends its battery
+from the last movement. The sleep time can therefore be the longer one: with 2
+minutes of sleep and 1 minute of hibernation, the mouse hibernated after 3 minutes. Moving the mouse wakes it, and it then sends its battery
 level at once. A setting sent to a sleeping mouse over the receiver wakes it too,
 and it then stayed awake for seven minutes until it was moved.
 
