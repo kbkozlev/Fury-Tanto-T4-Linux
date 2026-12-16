@@ -8,6 +8,7 @@ WorkbenchButton {
     required property var app
     required property var controller
     signal removalRequested(var entry)
+    signal renameRequested(var entry)
     objectName: "profilePicker"
     Layout.preferredWidth: 152
     text: app.profileName
@@ -114,6 +115,25 @@ WorkbenchButton {
                         }
                     }
 
+                    ToolButton {
+                        objectName: "renameProfileButton"
+                        visible: profileRow.modelData.url !== ""
+                        Layout.preferredWidth: 34
+                        Layout.fillHeight: true
+                        icon.source: "../assets/rename.svg"
+                        icon.width: 16
+                        icon.height: 16
+                        display: AbstractButton.IconOnly
+                        Accessible.name: "Rename " + profileRow.modelData.name
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Rename profile"
+                        ToolTip.delay: 450
+                        onClicked: {
+                            const entry = profileRow.modelData
+                            profilesPopup.close()
+                            profilePicker.renameRequested(entry)
+                        }
+                    }
                     ToolButton {
                         objectName: "removeProfileButton"
                         visible: profileRow.modelData.url !== ""

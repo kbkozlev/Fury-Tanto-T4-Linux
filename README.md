@@ -39,6 +39,10 @@ sudo apt update
 sudo apt install fury-tanto-t4
 ```
 
+If an older version is installed already, update it with
+`sudo dnf upgrade --refresh fury-tanto-t4`. `dnf reinstall` keeps the old version. On
+Debian, the commands above update it.
+
 On Fedora, `dnf` asks you to accept the signing key the first time. Its
 fingerprint is shown on the repository page.
 

@@ -63,6 +63,8 @@ guide and for reporting a problem.
   **Open / import…** and **Add folder…**. Use **Add folder…** to list existing
   Tanto profiles at once without copying them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
   (normally `~/.local/share/tanto-t4/profiles`).
+- Use the pencil icon to rename a profile. Its file is renamed too and stays in the
+  same folder. An existing file is never replaced, and nothing is sent to the mouse.
 - Use the trash icon to remove a profile from the list without changing its
   file, or to move the file to the desktop Trash. Opening a hidden profile
   again puts it back in the list. Removing the profile in use asks for

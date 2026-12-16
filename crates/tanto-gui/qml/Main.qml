@@ -249,6 +249,13 @@ ApplicationWindow {
         }
     }
 
+    function profileRenamed(from, to) {
+        if (profileUrl !== from)
+            return
+        profileName = displayProfileName(to)
+        profileUrl = editor.profileKey(to)
+    }
+
     function editDpi(index, dpi, enabled) {
         const previous = profile.stages[index]
         if (previous.dpi === dpi && previous.enabled === enabled)
@@ -436,6 +443,7 @@ ApplicationWindow {
             ProfilePicker {
                 app: window
                 controller: editor
+                onRenameRequested: entry => renameProfileDialog.edit(entry)
                 onRemovalRequested: entry => {
                     removeProfileDialog.entry = entry
                     removeProfileDialog.open()
@@ -583,6 +591,12 @@ ApplicationWindow {
     }
 
     footer: StatusBar {
+        app: window
+        controller: editor
+    }
+
+    RenameProfileDialog {
+        id: renameProfileDialog
         app: window
         controller: editor
     }

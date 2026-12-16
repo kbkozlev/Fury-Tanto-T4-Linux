@@ -18,6 +18,7 @@ fn main() {
                 "qml/NumericSetting.qml",
                 "qml/ProfilePicker.qml",
                 "qml/RemoveProfileDialog.qml",
+                "qml/RenameProfileDialog.qml",
                 "qml/SettingChoice.qml",
                 "qml/SettingsPanel.qml",
                 "qml/ShortcutDialog.qml",
@@ -31,6 +32,7 @@ fn main() {
     .qrc_resources([
         "assets/io.github.kbkozlev.FuryTantoT4.svg",
         "assets/info.svg",
+        "assets/rename.svg",
         "assets/tanto-t4-top.svg",
         "assets/trash.svg",
     ])

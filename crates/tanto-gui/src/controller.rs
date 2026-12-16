@@ -62,6 +62,8 @@ mod ffi {
         #[qinvokable]
         fn save_profile(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QUrl;
         #[qinvokable]
+        fn rename_profile(self: Pin<&mut Editor>, url: &QUrl, name: &QString) -> QUrl;
+        #[qinvokable]
         fn remove_profile(self: Pin<&mut Editor>, url: &QUrl, trash: bool);
         #[qsignal]
         fn profile_removed(self: Pin<&mut Editor>, file: &QUrl);
@@ -515,6 +517,27 @@ impl ffi::Editor {
             |()| status.to_owned(),
         );
         self.set_status(QString::from(&message));
+    }
+
+    /// Returns the new file, or an empty URL with the reason in the status.
+    fn rename_profile(mut self: Pin<&mut Self>, url: &QUrl, name: &QString) -> QUrl {
+        let result = local_path(url).and_then(|path| {
+            self.as_mut()
+                .rust_mut()
+                .library
+                .rename(&path, &name.to_string())
+        });
+        self.as_mut().refresh_profiles();
+        match result {
+            Ok(path) => {
+                self.set_status(QString::from("Profile renamed."));
+                file_url(&path)
+            }
+            Err(error) => {
+                self.set_status(QString::from(&error));
+                QUrl::default()
+            }
+        }
     }
 
     fn remove_profile(mut self: Pin<&mut Self>, url: &QUrl, trash: bool) {
