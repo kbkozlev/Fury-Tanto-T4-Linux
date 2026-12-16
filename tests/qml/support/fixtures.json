@@ -53,8 +53,8 @@
       },
       {
         "code": 10,
-        "label": "Repeated click (parameters not imported)",
-        "writable": false
+        "label": "Repeated click",
+        "writable": true
       },
       {
         "code": 11,

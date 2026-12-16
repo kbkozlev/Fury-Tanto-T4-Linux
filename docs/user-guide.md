@@ -17,6 +17,8 @@ guide and for reporting a problem.
 - Buttons can send ready-made shortcuts such as **Copy (Ctrl+C)**, or a
   **Custom shortcut** with any of Ctrl, Shift, Alt and Meta plus one key. What a
   shortcut does depends on your desktop. They have not all been tried on a mouse yet.
+- **Repeated click** sends left clicks for as long as you hold the button, about 13
+  per second.
 - At least one button must be set to **Left click**. To move it, assign it to
   another button first.
 - Unsupported imported actions are kept in the local profile but cannot be sent to

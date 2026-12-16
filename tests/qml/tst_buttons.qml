@@ -49,6 +49,12 @@ AppTest {
         compare(control("buttonAssignment4").text, "Copy (Ctrl+C)")
     }
 
+    function test_repeated_click() {
+        choose(4, "Main functions", 0x0a)
+        compare(sentButtons().forward_action, 0x0a)
+        compare(control("buttonAssignment4").text, "Repeated click")
+    }
+
     function test_last_left_click_cannot_be_removed() {
         choose(0, "Main functions", rightClick)
         compare(app.actionCode(0), leftClick)
