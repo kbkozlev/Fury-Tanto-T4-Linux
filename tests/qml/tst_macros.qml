@@ -69,6 +69,28 @@ AppTest {
         compare(sent.macro_repeats[5].times, 1)
     }
 
+    // Only a macro that is saved in the profile can be exported.
+    function test_export_the_selected_macro() {
+        openManager()
+        compare(control("exportMacro").enabled, false)
+        addMacro("Type A")
+        app.selectMacro(-1)
+        addMacro("Type B")
+        app.selectMacro(0)
+        app.macroChanged = true
+        compare(control("exportMacro").enabled, false)
+        app.macroChanged = false
+        click("exportMacro")
+        compare(editor.pickers, ["export-macro"])
+        compare(editor.exports.length, 0)
+        editor.filePicked("export-macro", "file:///tmp/a.macro")
+        compare(editor.exports, [{
+                url: "file:///tmp/a.macro",
+                name: "Type A"
+            }])
+        verifyNothingSent()
+    }
+
     function test_only_an_edited_macro_in_use_is_sent_again() {
         openManager()
         addMacro("Type A")
