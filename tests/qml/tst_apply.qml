@@ -15,6 +15,13 @@ AppTest {
         compare(writes[0].profile.advanced.sleep_seconds, 90)
     }
 
+    // Only changes that were held back are confirmed with a message.
+    function test_normal_edit_shows_no_message() {
+        setSleep(60)
+        compare(sentReports(), [power])
+        compare(control("notice").visible, false)
+    }
+
     function test_unchanged_value_is_not_sent() {
         setSleep(app.profile.advanced.sleep_seconds)
         verifyNothingSent()
@@ -51,6 +58,7 @@ AppTest {
         click("retryApply")
         compare(sentReports(), [power])
         compare(app.mouseOutdated, false)
+        verifyConfirmed()
     }
 
     function test_new_mouse_is_not_written_until_asked() {
@@ -77,6 +85,11 @@ AppTest {
         compare(sentReports(), [power])
     }
 
+    function verifyConfirmed() {
+        tryCompare(control("notice"), "message", "Your changes were applied to the mouse.")
+        compare(control("notice").warning, false)
+    }
+
     function changeSleepWhileAsleep(seconds) {
         editor.mouseAsleep = true
         setSleep(seconds)
@@ -94,6 +107,7 @@ AppTest {
         compare(writes.map(write => write.report), [power])
         compare(writes[0].profile.advanced.sleep_seconds, 60)
         compare(app.mouseOutdated, false)
+        verifyConfirmed()
         editor.mouseHeard()
         verifyNothingSent()
     }
@@ -150,6 +164,7 @@ AppTest {
         verifyNothingSent()
         connectMouse(editor.bluetooth)
         compare(sentReports(), [power])
+        verifyConfirmed()
     }
 
     // With the receiver plugged in, the app selects it while Bluetooth is away.
