@@ -502,6 +502,22 @@ ApplicationWindow {
                 enabled: !editor.busy
                 onClicked: editor.refresh()
             }
+            WorkbenchButton {
+                objectName: "aboutButton"
+                Layout.preferredWidth: 36
+                flat: true
+                Accessible.name: "About " + window.title
+                ToolTip.visible: hovered
+                ToolTip.delay: 450
+                ToolTip.text: Accessible.name
+                onClicked: aboutDialog.open()
+
+                Image {
+                    anchors.centerIn: parent
+                    source: "../assets/info.svg"
+                    sourceSize: Qt.size(20, 20)
+                }
+            }
         }
 
         Rectangle {
@@ -605,6 +621,10 @@ ApplicationWindow {
 
     Notice {
         id: notice
+    }
+
+    AboutDialog {
+        id: aboutDialog
     }
 
     MacroManager {
