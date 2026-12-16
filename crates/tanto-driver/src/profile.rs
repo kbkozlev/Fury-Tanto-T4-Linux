@@ -86,6 +86,15 @@ pub const MACRO: u8 = 0x11;
 /// The profile action that sends a button's own [`Shortcut`].
 pub const CUSTOM_SHORTCUT: u8 = 0x10;
 
+/// The profile action that changes the DPI while its button is held.
+pub const TEMPORARY_DPI: u8 = 0x16;
+
+/// What the Windows app always sends, without showing it.
+pub const WINDOWS_TEMPORARY_DPI: u16 = 150;
+
+/// Higher stage values need a second byte. Whether this action has one is unknown.
+const TEMPORARY_DPI_LIMIT: u16 = 10_000;
+
 /// Keyboard modifiers and one key, both as HID usages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Shortcut {
@@ -126,6 +135,9 @@ pub struct Profile {
     /// Keys for buttons set to [`CUSTOM_SHORTCUT`].
     #[serde(default)]
     pub shortcuts: [Option<Shortcut>; 6],
+    /// For buttons set to [`TEMPORARY_DPI`]. Unset means [`WINDOWS_TEMPORARY_DPI`].
+    #[serde(default)]
+    pub temporary_dpi: [Option<u16>; 6],
     pub polling_hz: Option<u16>,
 }
 
@@ -236,6 +248,14 @@ impl Profile {
                 .is_some_and(|shortcut| action != Some(CUSTOM_SHORTCUT) || !shortcut.is_valid())
             {
                 return Err("A button has an invalid custom shortcut.".into());
+            }
+        }
+        for (action, dpi) in self.button_actions().into_iter().zip(self.temporary_dpi) {
+            if dpi.is_some() && action != Some(TEMPORARY_DPI) {
+                return Err("A button has a temporary DPI but another action.".into());
+            }
+            if dpi.is_some_and(|dpi| dpi > TEMPORARY_DPI_LIMIT || dpi_index(dpi).is_none()) {
+                return Err("Temporary DPI: use 50–10,000 DPI in steps of 50.".into());
             }
         }
         Ok(())

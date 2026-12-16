@@ -1,4 +1,4 @@
-use tanto_driver::profile::{CUSTOM_SHORTCUT, DpiStage, Profile, Shortcut};
+use tanto_driver::profile::{CUSTOM_SHORTCUT, DpiStage, Profile, Shortcut, TEMPORARY_DPI};
 use tanto_driver::protocol::{
     Battery, PreparedProfile, decode_battery, decode_wired_dpi_stage, dpi_stage_report,
     polling_report,
@@ -164,6 +164,41 @@ fn encodes_repeated_click_also_from_windows_profiles() {
     windows[0x9a1 + 7 * 0x4f8] = 0x0a;
     let imported = Profile::from_windows(&windows).unwrap();
     assert_eq!(button_bytes(&imported, 7), [0x08, 0, 0]);
+}
+
+#[test]
+fn encodes_the_temporary_dpi_like_a_stage() {
+    let mut profile = Profile::main();
+    profile.back_action = Some(TEMPORARY_DPI);
+    assert_eq!(button_bytes(&profile, 7), [0x10, 0, 0x03]);
+    // The first three were measured on the mouse.
+    for (dpi, code) in [(150, 0x03), (800, 0x12), (1600, 0x25), (10_000, 0xeb)] {
+        profile.temporary_dpi[5] = Some(dpi);
+        assert_eq!(button_bytes(&profile, 7), [0x10, 0, code]);
+    }
+    for dpi in [0, 25, 10_100] {
+        profile.temporary_dpi[5] = Some(dpi);
+        let error = PreparedProfile::new(&profile).unwrap_err();
+        assert!(error.contains("50–10,000"), "{dpi}");
+    }
+    profile.temporary_dpi[5] = Some(400);
+    profile.back_action = Some(0);
+    assert!(PreparedProfile::new(&profile).is_err());
+}
+
+#[test]
+fn keeps_the_temporary_dpi_in_json() {
+    let mut profile = Profile::main();
+    profile.forward_action = Some(TEMPORARY_DPI);
+    profile.temporary_dpi[4] = Some(400);
+    let json = profile.to_json().unwrap();
+    assert_eq!(Profile::from_json(json.as_bytes()).unwrap(), profile);
+
+    // Profiles saved before this have no such field.
+    let older = json.replace("\"temporary_dpi\"", "\"unknown\"");
+    let older = Profile::from_json(older.as_bytes()).unwrap();
+    assert_eq!(older.temporary_dpi, [None; 6]);
+    assert_eq!(button_bytes(&older, 6), [0x10, 0, 0x03]);
 }
 
 fn button_bytes(profile: &Profile, slot: usize) -> [u8; 3] {

@@ -88,8 +88,8 @@
       },
       {
         "code": 22,
-        "label": "Temporary DPI (parameters not imported)",
-        "writable": false
+        "label": "Temporary DPI",
+        "writable": true
       },
       {
         "code": 32,
@@ -2012,6 +2012,14 @@
         "dpi": 12000,
         "enabled": true
       }
+    ],
+    "temporary_dpi": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
     ]
   }
 }

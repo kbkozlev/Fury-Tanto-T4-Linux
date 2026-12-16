@@ -1,6 +1,7 @@
 //! Pure packet encoding. None of these functions performs hardware I/O.
 use crate::profile::{
-    CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, dpi_index,
+    CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, TEMPORARY_DPI,
+    WINDOWS_TEMPORARY_DPI, dpi_index,
 };
 use crate::templates::{
     ACTIONS, BUTTON_NAMES, DPI_CODES, MACRO_EXTRA_KEYS, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER,
@@ -241,6 +242,7 @@ const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 5, 6, 7];
 const LEFT_CLICK_CODE: u8 = 0x02;
 const SHORTCUT_CODE: u8 = 0x11;
 const MACRO_CODE: u8 = 0x12;
+const TEMPORARY_DPI_CODE: u8 = 0x10;
 
 fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
     let mut buttons = MAIN_BUTTONS;
@@ -260,6 +262,10 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
             [SHORTCUT_CODE, keys.modifiers, keys.key]
         } else if action == MACRO {
             [MACRO_CODE, 0, slot as u8 + 1]
+        } else if action == TEMPORARY_DPI {
+            let dpi = profile.temporary_dpi[index].unwrap_or(WINDOWS_TEMPORARY_DPI);
+            let code = dpi_index(dpi).ok_or("Unknown temporary DPI.")?;
+            [TEMPORARY_DPI_CODE, 0, DPI_CODES[code]]
         } else {
             ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
                 .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?

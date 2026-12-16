@@ -10,6 +10,7 @@ fn main() {
                 "qml/AboutDialog.qml",
                 "qml/ActionMenu.qml",
                 "qml/ActionPicker.qml",
+                "qml/ActionSetting.qml",
                 "qml/ButtonPanel.qml",
                 "qml/DpiPanel.qml",
                 "qml/MacroManager.qml",

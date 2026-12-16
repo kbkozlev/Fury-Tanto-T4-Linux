@@ -85,7 +85,7 @@ from slot 5 (**tested**).
 | Keyboard shortcut | `11 modifiers key` | App |
 | Macro | `12 00 slot+1`, with the macro sent in report `0x09` | Tested |
 | Repeated click ("fire button") | `08 00 00`. Sends left clicks while the button is held, one every 77 ms. Other values in the last two bytes change nothing | Tested |
-| Temporary DPI ("sniper button") | `10 00 03` | App |
+| Temporary DPI ("sniper button") | `10 00 dpi`, with the value used for DPI stages. Applies while the button is held. The Windows app always sends `03`, which is 150 DPI | Tested with 150, 800 and 1600 DPI |
 
 Modifiers are the sum of 1 Ctrl, 2 Shift, 4 Alt and 8 Meta. The key is a HID
 usage code. The remaining actions are in the `ACTIONS` table.
@@ -210,5 +210,6 @@ The lift-off value is at `0x8b4`.
 - The app contains a hidden control for motion sync. Whether this mouse supports it
   is unknown. Its other hidden controls do not apply: the mouse has no lights and no
   button for switching profiles, and it already wakes up when moved.
-- The meaning of the last byte of the temporary DPI action and of bytes 4–6 of
-  the macro report.
+- Whether the temporary DPI can be above 10,000, which needs a second byte for DPI
+  stages.
+- The meaning of bytes 4–6 of the macro report.
