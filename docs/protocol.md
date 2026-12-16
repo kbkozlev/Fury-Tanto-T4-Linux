@@ -142,6 +142,21 @@ the mouse confirms it. Receipts do go missing over the receiver: one polling
 write had taken effect without a receipt, and a power write was confirmed when it was
 repeated. This driver sends a report up to five times until it is confirmed.
 
+## Sleep and hibernation
+
+Measured on a mouse with sleep at 30 seconds and hibernation at 1 and 2 minutes.
+Not measured over the cable.
+
+| State | 2.4 GHz receiver | Bluetooth |
+| --- | --- | --- |
+| Asleep | A battery message every 4 s instead of 2 s. A setting was confirmed after 2.5 s | A battery message every 5 s, as before |
+| Hibernating | No messages, and settings are not confirmed | Disconnected |
+
+Hibernation starts after the sleep time and the hibernation time together, counted
+from the last movement. Moving the mouse wakes it, and it then sends its battery
+level at once. A setting sent to a sleeping mouse over the receiver wakes it too,
+and it then stayed awake for seven minutes until it was moved.
+
 ## Bluetooth
 
 | Characteristic | Use |

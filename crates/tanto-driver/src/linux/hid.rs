@@ -347,12 +347,20 @@ pub struct ApplyError {
     pub accepted: usize,
     pub failed_report: Option<&'static str>,
     pub sent_without_confirmation: bool,
+    /// The mouse sent nothing at all: it hibernates, or is switched off or out of range.
+    pub silent: bool,
     pub source: io::Error,
 }
 
 impl fmt::Display for ApplyError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(report) = self.failed_report {
+            if self.silent {
+                return write!(
+                    out,
+                    "The mouse is not answering. It may be asleep, switched off or out of range. Move it to wake it, then try again."
+                );
+            }
             if self.sent_without_confirmation {
                 return write!(
                     out,
@@ -387,6 +395,7 @@ impl ApplyError {
             accepted: 0,
             failed_report: None,
             sent_without_confirmation: false,
+            silent: false,
             source,
         }
     }
@@ -496,13 +505,11 @@ fn discard_queued_input(file: &mut File) -> io::Result<()> {
 fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Result<()> {
     let start = Instant::now();
     let mut buffer = [0; 64];
+    let mut heard = false;
     loop {
         let remaining = timeout.saturating_sub(start.elapsed());
         if remaining.is_zero() {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "No matching device receipt",
-            ));
+            return Err(no_receipt(heard));
         }
         let mut fds = [PollFd::new(file.as_fd(), PollFlags::POLLIN)];
         let milliseconds = remaining.as_millis().clamp(1, i32::MAX as u128) as u32;
@@ -519,6 +526,7 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
         match file.read(&mut buffer) {
             Ok(0) => return Err(io::Error::other("Tanto USB device disconnected.")),
             Ok(len) => {
+                heard = true;
                 if let Some((_, status)) =
                     decode_write_receipt(&buffer[..len]).filter(|(id, _)| *id == report_id)
                 {
@@ -540,6 +548,19 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
     }
 }
 
+/// A mouse that is awake or asleep sends its battery level every two to five
+/// seconds. One that hibernates sends nothing.
+const SILENT: io::ErrorKind = io::ErrorKind::HostUnreachable;
+
+pub(super) fn no_receipt(heard: bool) -> io::Error {
+    if heard {
+        io::Error::new(io::ErrorKind::TimedOut, "No matching device receipt")
+    } else {
+        io::Error::new(SILENT, "No message from the mouse")
+    }
+}
+
+#[derive(Debug)]
 pub(super) enum ReportFailure {
     Transfer(io::Error),
     Receipt(io::Error),
@@ -553,13 +574,18 @@ const WRITE_ATTEMPTS: usize = 5;
 fn repeat_unconfirmed(
     mut send: impl FnMut() -> Result<(), ReportFailure>,
 ) -> Result<(), ReportFailure> {
-    for _ in 1..WRITE_ATTEMPTS {
+    let mut heard = None;
+    for _ in 0..WRITE_ATTEMPTS {
         match send() {
+            Err(ReportFailure::Receipt(error)) if error.kind() != SILENT => heard = Some(error),
             Err(ReportFailure::Receipt(_)) => {}
             result => return result,
         }
     }
-    send()
+    // Silence counts only if it lasted for every attempt.
+    Err(ReportFailure::Receipt(
+        heard.unwrap_or_else(|| no_receipt(false)),
+    ))
 }
 
 /// Send each report until the mouse confirms it, and stop at the first failure.
@@ -572,6 +598,7 @@ pub(super) fn send_reports(
             accepted,
             failed_report: Some(report.name()),
             sent_without_confirmation: matches!(failure, ReportFailure::Receipt(_)),
+            silent: matches!(&failure, ReportFailure::Receipt(error) if error.kind() == SILENT),
             source: match failure {
                 ReportFailure::Transfer(error) | ReportFailure::Receipt(error) => error,
             },
@@ -864,6 +891,29 @@ mod tests {
     }
 
     #[test]
+    fn says_to_wake_a_mouse_that_sends_nothing_during_every_attempt() {
+        let reports = PreparedProfile::new(&Profile::main()).unwrap();
+        let fail = |heard_in: Option<usize>| {
+            let mut attempt = 0;
+            send_reports(&reports.reports()[..1], |_| {
+                attempt += 1;
+                Err(ReportFailure::Receipt(no_receipt(
+                    heard_in == Some(attempt),
+                )))
+            })
+            .unwrap_err()
+        };
+        let error = fail(None);
+        assert!(error.silent);
+        assert!(error.to_string().contains("Move it to wake it"));
+
+        // A battery message in one attempt shows that the mouse is there.
+        let error = fail(Some(2));
+        assert!(!error.silent);
+        assert!(error.to_string().contains("sent 5 times"));
+    }
+
+    #[test]
     fn repeats_a_report_only_while_it_is_not_confirmed() {
         let run = |results: &mut Vec<Result<(), ReportFailure>>| {
             let before = results.len();
@@ -904,6 +954,10 @@ mod tests {
         assert_eq!(
             wait_for_receipt(&mut input, 5, timeout).unwrap_err().kind(),
             io::ErrorKind::TimedOut,
+        );
+        assert_eq!(
+            wait_for_receipt(&mut input, 5, timeout).unwrap_err().kind(),
+            SILENT,
         );
         writer.send(&[3, 0x10, 0x50, 2, 5]).unwrap();
         assert!(

@@ -2,7 +2,7 @@
 //!
 //! The mouse takes the same reports as over USB, on a vendor GATT characteristic.
 //! It also has a firmware update service (`f000ffc0-…`); nothing here may use it.
-use super::{ApplyError, ReportFailure, send_reports};
+use super::{ApplyError, ReportFailure, no_receipt, send_reports};
 use crate::protocol::{Report, Updates, decode_wired_dpi_stage, decode_write_receipt};
 use std::collections::HashMap;
 use std::io;
@@ -305,7 +305,9 @@ impl Session {
 
     fn wait_for_receipt(&self, report_id: u8, timeout: Duration) -> io::Result<()> {
         let deadline = Instant::now() + timeout;
+        let mut heard = false;
         while let Some(message) = self.next_before(deadline)? {
+            heard = true;
             match decode_write_receipt(&message) {
                 Some((id, 0)) if id == report_id => return Ok(()),
                 Some((id, status)) if id == report_id => {
@@ -316,10 +318,7 @@ impl Session {
                 _ => {}
             }
         }
-        Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "No matching device receipt",
-        ))
+        Err(no_receipt(heard))
     }
 
     /// What the mouse reported since the previous call, without blocking.
@@ -416,7 +415,7 @@ fn unavailable(_: zbus::Error) -> io::Error {
 }
 
 fn disconnected() -> io::Error {
-    io::Error::other("The mouse disconnected from Bluetooth.")
+    io::Error::other("The mouse disconnected from Bluetooth. It may be asleep: move it to wake it.")
 }
 
 pub(super) fn apply_reports(

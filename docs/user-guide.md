@@ -115,6 +115,10 @@ usages, named after the US keyboard layout:
   sometimes loses a report or its receipt, so a report without one is sent up to
   five times. After that, or when a transfer fails, the queue stops until you
   retry. A receipt is not a settings readback.
+- A mouse that has not been used for the sleep time and the hibernation time
+  together turns its radio off. Over the receiver the app then says that the mouse
+  is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, then
+  use **Apply now**.
 - The app cannot read the settings stored in the mouse.
 
 ## Profiles
