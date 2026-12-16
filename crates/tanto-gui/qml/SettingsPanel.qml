@@ -86,7 +86,7 @@ ScrollView {
             }
             NumericSetting {
                 label: "Hibernation (min)"
-                help: "How long the mouse stays idle before entering deeper power saving."
+                help: "How long the mouse sleeps before it turns its radio off."
                 low: 1
                 high: 60
                 step: 1
