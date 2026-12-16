@@ -34,6 +34,8 @@ QtObject {
     property var writes: []
     property var pickers: []
     property var exports: []
+    property bool knownDesktop: true
+    property int settingsOpened: 0
     property var removals: []
 
     readonly property var usb: ({
@@ -81,6 +83,14 @@ QtObject {
 
     function isDemo() {
         return false
+    }
+
+    function hasMouseSettings() {
+        return knownDesktop
+    }
+
+    function openMouseSettings() {
+        ++settingsOpened
     }
 
     function refresh() {
