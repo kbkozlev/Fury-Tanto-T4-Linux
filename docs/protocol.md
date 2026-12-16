@@ -202,6 +202,7 @@ with the DPI button in slot 3:
 | `+0x10` | Macro name |
 | `+0x40` | Macro repeat count |
 | `+0x44` | Number of macro events |
+| `+0x430` | Position of the macro in the app's own list, or -1 |
 | `+0x440` | Macro events |
 
 Four bytes describe a macro event: the key code, 1 for pressed or 2 for released, and

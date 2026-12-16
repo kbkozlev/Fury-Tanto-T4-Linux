@@ -186,6 +186,18 @@ WorkbenchButton {
                     }
                 }
             }
+            WorkbenchButton {
+                objectName: "exportProfileButton"
+                Layout.fillWidth: true
+                text: "Export for Windows…"
+                ToolTip.visible: hovered
+                ToolTip.delay: 450
+                ToolTip.text: "Save the current settings as a .pro file for the Windows app."
+                onClicked: {
+                    profilesPopup.close()
+                    controller.chooseFile("export-profile")
+                }
+            }
         }
     }
 }

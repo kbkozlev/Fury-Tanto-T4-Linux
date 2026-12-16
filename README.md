@@ -21,8 +21,7 @@ The macro manager, where macros are built from steps, recorded or pasted as code
   ready-made and custom shortcuts
 - Macros that the mouse stores and plays itself
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
-- Profiles, with import of the Windows app's `.pro` files
-- Import and export of the Windows app's `.macro` files
+- Profiles, with import and export of the Windows app's `.pro` and `.macro` files
 - Changes are applied to the mouse as you make them
 
 The goal is to match Fury's Windows app and then go further where the mouse allows
