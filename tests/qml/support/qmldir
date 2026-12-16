@@ -1,6 +1,0 @@
-module Tanto.Workbench
-Main 1.0 qml/Main.qml
-DpiPanel 1.0 qml/DpiPanel.qml
-MouseMap 1.0 qml/MouseMap.qml
-WorkbenchPanel 1.0 qml/WorkbenchPanel.qml
-Editor 1.0 Editor.qml

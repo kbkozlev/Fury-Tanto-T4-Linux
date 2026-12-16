@@ -1,13 +1,32 @@
-use cxx_qt_build::{CxxQtBuilder, QmlModule};
+use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
 fn main() {
     println!("cargo:rerun-if-changed=include/window_icon.h");
-    let builder = CxxQtBuilder::new_qml_module(QmlModule::new("Tanto.Workbench").qml_files([
-        "qml/Main.qml",
-        "qml/DpiPanel.qml",
-        "qml/MouseMap.qml",
-        "qml/WorkbenchPanel.qml",
-    ]))
+    let builder = CxxQtBuilder::new_qml_module(
+        QmlModule::new("Tanto.Workbench")
+            .qml_file(QmlFile::from("qml/Theme.qml").singleton(true))
+            .qml_files([
+                "qml/Main.qml",
+                "qml/ActionMenu.qml",
+                "qml/ActionPicker.qml",
+                "qml/ButtonPanel.qml",
+                "qml/DpiPanel.qml",
+                "qml/MacroManager.qml",
+                "qml/MouseMap.qml",
+                "qml/Notice.qml",
+                "qml/NumericSetting.qml",
+                "qml/ProfilePicker.qml",
+                "qml/RemoveProfileDialog.qml",
+                "qml/SettingChoice.qml",
+                "qml/SettingsPanel.qml",
+                "qml/ShortcutDialog.qml",
+                "qml/StatusBar.qml",
+                "qml/WorkbenchButton.qml",
+                "qml/WorkbenchCombo.qml",
+                "qml/WorkbenchMenu.qml",
+                "qml/WorkbenchPanel.qml",
+            ]),
+    )
     .qrc_resources([
         "assets/io.github.kbkozlev.FuryTantoT4.svg",
         "assets/tanto-t4-top.svg",
