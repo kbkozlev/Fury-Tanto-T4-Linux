@@ -146,7 +146,10 @@ repeated. This driver sends a report up to five times until it is confirmed.
 
 Measured on a mouse with sleep at 30 seconds and hibernation at 1 and 2 minutes,
 and over the receiver also with sleep at 2 minutes and hibernation at 1 minute.
-Not measured over the cable.
+
+Over the cable the mouse kept sending its battery level every 2 s for 4½ minutes
+without movement, with 2 minutes of sleep and 1 minute of hibernation. It did not
+hibernate. It was charging at the time.
 
 | State | 2.4 GHz receiver | Bluetooth |
 | --- | --- | --- |
@@ -175,7 +178,8 @@ The polling report has no effect over Bluetooth (**tested**). The mouse confirms
 it, but sent about 133 movement reports per second before the change, at 125 Hz
 and at 1000 Hz. That matches a Bluetooth connection interval of 7.5 ms. This
 driver therefore leaves the report out, as the Windows app does. Over USB the same
-measurement gave 492 reports per second at 500 Hz and 940 at 1000 Hz.
+measurement gave 120 reports per second at 125 Hz, 247 at 250 Hz, 492 at 500 Hz and
+940 at 1000 Hz.
 
 ## Files of the Windows app
 
