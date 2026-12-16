@@ -1,7 +1,7 @@
-use crate::backend::{Inventory, MouseMonitor, Target, discover};
+use crate::backend::{Inventory, MouseMonitor, Target, discover, watch};
 use crate::files::{Picker, trash_profile};
 use crate::library::ProfileLibrary;
-use cxx_qt::CxxQtType;
+use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
 use serde_json::json;
 use std::path::PathBuf;
@@ -19,6 +19,8 @@ mod ffi {
         include!("cxx-qt-lib/qurl.h");
         type QUrl = cxx_qt_lib::QUrl;
     }
+
+    impl cxx_qt::Threading for Editor {}
 
     #[auto_cxx_name]
     extern "RustQt" {
@@ -120,6 +122,9 @@ pub struct EditorRust {
     demo: bool,
     targets: Vec<Option<Target>>,
     job: Option<Receiver<JobResult>>,
+    watching_connections: bool,
+    /// Found by the watcher while a job was running.
+    found_inventory: Option<Inventory>,
     library: ProfileLibrary,
 }
 
@@ -139,6 +144,8 @@ impl Default for EditorRust {
             demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
             targets: Vec::new(),
             job: None,
+            watching_connections: false,
+            found_inventory: None,
             library: ProfileLibrary::new(),
         }
     }
@@ -286,10 +293,63 @@ impl ffi::Editor {
         if self.rust().busy {
             return;
         }
+        self.as_mut().watch_connections();
         let demo = self.rust().demo;
         self.as_mut()
             .set_status(QString::from("Looking for Tanto T4 devices…"));
         self.start_job(move || JobResult::Devices(discover(demo)));
+    }
+
+    fn watch_connections(mut self: Pin<&mut Self>) {
+        if self.rust().demo || self.rust().watching_connections {
+            return;
+        }
+        let window = self.qt_thread();
+        // Without this thread, the refresh button still works.
+        self.as_mut().rust_mut().watching_connections = std::thread::Builder::new()
+            .name("tanto-connections".into())
+            .spawn(move || {
+                watch(|inventory| {
+                    window
+                        .queue(move |editor| editor.connections_changed(inventory))
+                        .is_ok()
+                });
+            })
+            .is_ok();
+    }
+
+    fn connections_changed(mut self: Pin<&mut Self>, inventory: Inventory) {
+        if self.rust().busy {
+            self.as_mut().rust_mut().found_inventory = Some(inventory);
+            return;
+        }
+        // Another device may have caused this, or the mouse may be back already.
+        let entries = QString::from(&json!(inventory.entries).to_string());
+        if inventory.targets != self.rust().targets || entries != self.rust().devices_json {
+            self.show_inventory(inventory);
+        } else if !self.rust().watching_dpi {
+            self.devices_refreshed();
+        }
+    }
+
+    fn show_inventory(mut self: Pin<&mut Self>, inventory: Inventory) {
+        let status = if inventory.entries.is_empty() {
+            "No Fury Tanto T4 detected. Connect the USB cable, plug in the 2.4 GHz receiver or pair it over Bluetooth."
+        } else if self.rust().demo {
+            "Demo mode. No hardware access."
+        } else {
+            ""
+        };
+        let message = std::iter::once(status.to_owned())
+            .chain(inventory.notes)
+            .filter(|note| !note.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        self.as_mut().rust_mut().targets = inventory.targets;
+        self.as_mut()
+            .set_devices_json(QString::from(&json!(inventory.entries).to_string()));
+        self.as_mut().devices_refreshed();
+        self.set_status(QString::from(&message));
     }
 
     fn watch_device(self: Pin<&mut Self>, device_index: i32) {
@@ -415,25 +475,7 @@ impl ffi::Editor {
         };
         self.as_mut().rust_mut().job = None;
         match result {
-            Ok(JobResult::Devices(inventory)) => {
-                let status = if inventory.entries.is_empty() {
-                    "No Fury Tanto T4 detected. Connect the USB cable, plug in the 2.4 GHz receiver or pair it over Bluetooth."
-                } else if self.rust().demo {
-                    "Demo mode. No hardware access."
-                } else {
-                    ""
-                };
-                let message = std::iter::once(status.to_owned())
-                    .chain(inventory.notes)
-                    .filter(|note| !note.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                self.as_mut().rust_mut().targets = inventory.targets;
-                self.as_mut()
-                    .set_devices_json(QString::from(&json!(inventory.entries).to_string()));
-                self.as_mut().devices_refreshed();
-                self.as_mut().set_status(QString::from(&message));
-            }
+            Ok(JobResult::Devices(inventory)) => self.as_mut().show_inventory(inventory),
             Ok(JobResult::Write(result)) => {
                 let failed = result.is_err();
                 let message = QString::from(&result.unwrap_or_else(|error| error));
@@ -480,7 +522,10 @@ impl ffi::Editor {
             }
         }
         self.as_mut().set_busy(false);
-        self.set_live_writing(false);
+        self.as_mut().set_live_writing(false);
+        if let Some(inventory) = self.as_mut().rust_mut().found_inventory.take() {
+            self.connections_changed(inventory);
+        }
     }
 
     fn load_profile(self: Pin<&mut Self>, url: &QUrl) -> QString {
