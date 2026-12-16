@@ -173,6 +173,8 @@ usages, named after the US keyboard layout:
   the same Bluetooth mouse comes back, they are sent by themselves.
 - The **battery level**, and whether the mouse is charging, are shown next to the
   selected mouse on every connection. The mouse reports them every few seconds.
+- Pointer speed, acceleration and scrolling are set in your desktop, not in the mouse.
+  **Open mouse settings…** under **Pointer** opens that page on KDE Plasma and GNOME.
 - Fury's specification says that the lift-off distance cannot be adjusted, so
   the app has no setting for it. A value from an imported profile stays in the file but is never sent, and `tantoctl` prints a warning.
 

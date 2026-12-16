@@ -1,5 +1,5 @@
 use crate::backend::{Inventory, MouseMonitor, Target, WriteError, discover, watch};
-use crate::files::{Picker, trash_profile};
+use crate::files::{Picker, mouse_settings, open_mouse_settings, trash_profile};
 use crate::library::ProfileLibrary;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
@@ -46,6 +46,10 @@ mod ffi {
         fn controls(self: &Editor) -> QString;
         #[qinvokable]
         fn is_demo(self: &Editor) -> bool;
+        #[qinvokable]
+        fn has_mouse_settings(self: &Editor) -> bool;
+        #[qinvokable]
+        fn open_mouse_settings(self: Pin<&mut Editor>);
         #[qinvokable]
         fn refresh(self: Pin<&mut Editor>);
         #[qsignal]
@@ -309,6 +313,16 @@ impl ffi::Editor {
 
     fn is_demo(&self) -> bool {
         self.rust().demo
+    }
+
+    fn has_mouse_settings(&self) -> bool {
+        mouse_settings().is_some()
+    }
+
+    fn open_mouse_settings(self: Pin<&mut Self>) {
+        if let Err(error) = open_mouse_settings() {
+            self.set_status(QString::from(&error));
+        }
     }
 
     fn refresh(mut self: Pin<&mut Self>) {

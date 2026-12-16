@@ -23,7 +23,7 @@ ScrollView {
             canWrite: app.canWrite
             onStageApplied: number => app.applyStage(number)
             watchingDpi: controller.watchingDpi
-            sliderHeight: Math.max(92, Math.min(224, panel.height - 375))
+            sliderHeight: Math.max(92, Math.min(224, panel.height - 430))
             onSliderActivityChanged: active => app.sliderActivityChanged(active)
             onValueEdited: (index, dpi) => app.editDpi(index, dpi, dpi !== null)
             onStageToggled: (index, enabled) => {
@@ -138,6 +138,25 @@ ScrollView {
                             updated.advanced[sensorRow.modelData.key] = [null, false, true][choice]
                         }, app.selectedDevice?.limited_write === true ? 0 : 0x04)
                 }
+            }
+        }
+
+        WorkbenchPanel {
+            title: "Pointer"
+            collapsible: true
+            expanded: false
+            objectName: "pointerPanel"
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "Pointer speed, acceleration and scrolling are set in your desktop's mouse settings. They work on top of the DPI."
+            }
+            WorkbenchButton {
+                objectName: "openMouseSettings"
+                visible: controller.hasMouseSettings()
+                text: "Open mouse settings…"
+                onClicked: controller.openMouseSettings()
             }
         }
     }

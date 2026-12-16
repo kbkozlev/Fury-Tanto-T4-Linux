@@ -1,6 +1,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub fn trash_profile(path: &Path) -> Result<(), String> {
     let output = Command::new("gio")
@@ -17,6 +17,39 @@ pub fn trash_profile(path: &Path) -> Result<(), String> {
         "Could not move the profile to Trash: {}",
         detail.trim()
     ))
+}
+
+/// The program and the page that show the desktop's own mouse settings.
+/// `desktops` is `XDG_CURRENT_DESKTOP`, such as `KDE` or `ubuntu:GNOME`.
+fn mouse_settings_command(desktops: &str) -> Option<[&'static str; 2]> {
+    desktops.split(':').find_map(|desktop| match desktop {
+        "KDE" => Some(["systemsettings", "kcm_mouse"]),
+        "GNOME" => Some(["gnome-control-center", "mouse"]),
+        _ => None,
+    })
+}
+
+/// The command for this desktop, if its program is installed.
+pub fn mouse_settings() -> Option<[&'static str; 2]> {
+    let command = mouse_settings_command(&std::env::var("XDG_CURRENT_DESKTOP").ok()?)?;
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .any(|folder| folder.join(command[0]).is_file())
+        .then_some(command)
+}
+
+pub fn open_mouse_settings() -> Result<(), String> {
+    let [program, page] =
+        mouse_settings().ok_or("Open the mouse settings from your desktop's menu.")?;
+    let mut window = Command::new(program)
+        .arg(page)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Could not open the mouse settings: {error}"))?;
+    // Nothing depends on how it ends, but a finished process must be waited for.
+    std::thread::spawn(move || window.wait());
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -113,6 +146,26 @@ impl Picker {
             }
             Some(1) => Ok(None), // The user cancelled.
             _ => Err("The native KDE file picker exited unexpectedly.".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mouse_settings_command;
+
+    #[test]
+    fn knows_the_mouse_settings_of_kde_and_gnome() {
+        let kde = Some(["systemsettings", "kcm_mouse"]);
+        let gnome = Some(["gnome-control-center", "mouse"]);
+        for (desktops, command) in [
+            ("KDE", kde),
+            ("GNOME", gnome),
+            ("ubuntu:GNOME", gnome),
+            ("XFCE", None),
+            ("", None),
+        ] {
+            assert_eq!(mouse_settings_command(desktops), command, "{desktops}");
         }
     }
 }
