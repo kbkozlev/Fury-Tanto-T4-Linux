@@ -158,7 +158,7 @@
       },
       {
         "code": 45,
-        "label": "Run dialog (Meta+R)",
+        "label": "Run dialog (Alt+F2)",
         "writable": true
       },
       {

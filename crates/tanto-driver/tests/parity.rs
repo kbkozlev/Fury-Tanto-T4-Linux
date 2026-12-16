@@ -170,6 +170,9 @@ fn encodes_ready_made_and_custom_shortcuts() {
         profile.forward_action = Some(action);
         assert_eq!(button_bytes(&profile, 6), expected);
     }
+    // Alt+F2 instead of Meta+R, which does not open a run dialog on Linux.
+    profile.forward_action = Some(0x2d);
+    assert_eq!(button_bytes(&profile, 6), [0x11, 0x04, 0x3b]);
 
     profile.forward_action = Some(CUSTOM_SHORTCUT);
     let missing = PreparedProfile::new(&profile).unwrap_err();
