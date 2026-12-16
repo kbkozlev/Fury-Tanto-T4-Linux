@@ -69,14 +69,16 @@ ApplicationWindow {
     property int selectedButton: 0
     readonly property var selectedDevice: devices[devicePicker.currentIndex] ?? null
     readonly property bool canSetPolling: selectedDevice?.polling_write !== false
-    readonly property var batteryPercent: selectedDevice?.battery_percent ?? null
+    // The level the mouse reports, or the one the system knows until then.
+    readonly property var batteryPercent: editor.batteryPercent >= 0 ? editor.batteryPercent
+                                                                     : selectedDevice?.battery_percent ?? null
     readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
 
     onSelectedDeviceChanged: {
         // Do not write to a newly found device until the user asks for it.
         livePaused = liveQueue.length > 0
         mouseStage = 0
-        Qt.callLater(window.watchSelectedDpiDevice)
+        Qt.callLater(window.watchSelectedDevice)
     }
 
     function flushLiveQueue() {
@@ -164,8 +166,8 @@ ApplicationWindow {
             liveApplyTimer.restart()
     }
 
-    function watchSelectedDpiDevice() {
-        editor.watchDpiDevice(devicePicker.currentIndex)
+    function watchSelectedDevice() {
+        editor.watchDevice(devicePicker.currentIndex)
     }
 
     function pickButton(controlIndex) {
@@ -376,7 +378,7 @@ ApplicationWindow {
 
     Editor {
         id: editor
-        onDevicesRefreshed: Qt.callLater(window.watchSelectedDpiDevice)
+        onDevicesRefreshed: Qt.callLater(window.watchSelectedDevice)
         onWriteFailed: message => window.liveWriteFailed(message)
         onLiveDpiStageChanged: {
             if (liveDpiStage > 0)
@@ -428,7 +430,7 @@ ApplicationWindow {
         interval: 50
         repeat: true
         running: editor.watchingDpi
-        onTriggered: editor.pollDpi()
+        onTriggered: editor.pollMouse()
     }
 
     header: Rectangle {
@@ -502,8 +504,9 @@ ApplicationWindow {
                 popup.x: width - popup.width
             }
             Label {
+                objectName: "batteryLevel"
                 visible: window.batteryPercent !== null
-                text: window.batteryPercent + "%"
+                text: window.batteryPercent + "%" + (editor.batteryCharging ? " · charging" : "")
                 color: Theme.midlight
                 Accessible.name: "Battery charge: " + text
             }

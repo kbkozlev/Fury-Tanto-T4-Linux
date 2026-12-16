@@ -1,4 +1,4 @@
-use crate::backend::{DpiMonitor, Inventory, Target, discover};
+use crate::backend::{Inventory, MouseMonitor, Target, discover};
 use crate::files::{Picker, trash_profile};
 use crate::library::ProfileLibrary;
 use cxx_qt::CxxQtType;
@@ -30,6 +30,8 @@ mod ffi {
         #[qproperty(bool, busy)]
         #[qproperty(i32, live_dpi_stage)]
         #[qproperty(bool, watching_dpi)]
+        #[qproperty(i32, battery_percent)]
+        #[qproperty(bool, battery_charging)]
         #[qproperty(bool, live_writing)]
         type Editor = super::EditorRust;
 
@@ -50,9 +52,9 @@ mod ffi {
         #[qinvokable]
         fn poll_job(self: Pin<&mut Editor>);
         #[qinvokable]
-        fn watch_dpi_device(self: Pin<&mut Editor>, device_index: i32);
+        fn watch_device(self: Pin<&mut Editor>, device_index: i32);
         #[qinvokable]
-        fn poll_dpi(self: Pin<&mut Editor>);
+        fn poll_mouse(self: Pin<&mut Editor>);
         #[qinvokable]
         fn choose_file(self: Pin<&mut Editor>, kind: &QString);
         #[qsignal]
@@ -110,8 +112,11 @@ pub struct EditorRust {
     busy: bool,
     live_dpi_stage: i32,
     watching_dpi: bool,
+    /// -1 until the selected mouse reports its level.
+    battery_percent: i32,
+    battery_charging: bool,
     live_writing: bool,
-    dpi_monitor: Option<DpiMonitor>,
+    monitor: Option<MouseMonitor>,
     demo: bool,
     targets: Vec<Option<Target>>,
     job: Option<Receiver<JobResult>>,
@@ -127,8 +132,10 @@ impl Default for EditorRust {
             busy: false,
             live_dpi_stage: 0,
             watching_dpi: false,
+            battery_percent: -1,
+            battery_charging: false,
             live_writing: false,
-            dpi_monitor: None,
+            monitor: None,
             demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
             targets: Vec::new(),
             job: None,
@@ -285,33 +292,43 @@ impl ffi::Editor {
         self.start_job(move || JobResult::Devices(discover(demo)));
     }
 
-    fn watch_dpi_device(self: Pin<&mut Self>, device_index: i32) {
+    fn watch_device(self: Pin<&mut Self>, device_index: i32) {
         let monitor = usize::try_from(device_index)
             .ok()
             .and_then(|index| self.rust().targets.get(index))
             .and_then(Option::as_ref)
-            .and_then(Target::monitor_dpi);
-        self.set_dpi_monitor(monitor);
+            .and_then(Target::monitor);
+        self.set_monitor(monitor);
     }
 
-    fn set_dpi_monitor(mut self: Pin<&mut Self>, monitor: Option<DpiMonitor>) {
+    fn set_monitor(mut self: Pin<&mut Self>, monitor: Option<MouseMonitor>) {
         let watching = monitor.is_some();
-        self.as_mut().rust_mut().dpi_monitor = monitor;
+        self.as_mut().rust_mut().monitor = monitor;
         self.as_mut().set_live_dpi_stage(0);
+        self.as_mut().set_battery_percent(-1);
+        self.as_mut().set_battery_charging(false);
         self.set_watching_dpi(watching);
     }
 
-    fn poll_dpi(mut self: Pin<&mut Self>) {
+    fn poll_mouse(mut self: Pin<&mut Self>) {
         let result = self
             .as_mut()
             .rust_mut()
-            .dpi_monitor
+            .monitor
             .as_mut()
-            .map(DpiMonitor::latest_stage);
+            .map(MouseMonitor::latest);
         match result {
-            Some(Ok(Some(stage))) => self.set_live_dpi_stage(i32::from(stage)),
-            Some(Err(_)) => self.set_dpi_monitor(None),
-            Some(Ok(None)) | None => {}
+            Some(Ok(updates)) => {
+                if let Some(stage) = updates.stage {
+                    self.as_mut().set_live_dpi_stage(i32::from(stage));
+                }
+                if let Some(battery) = updates.battery {
+                    self.as_mut().set_battery_charging(battery.charging);
+                    self.set_battery_percent(i32::from(battery.percent));
+                }
+            }
+            Some(Err(_)) => self.set_monitor(None),
+            None => {}
         }
     }
 

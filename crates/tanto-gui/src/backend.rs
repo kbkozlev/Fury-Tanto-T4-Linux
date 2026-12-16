@@ -1,17 +1,19 @@
 use serde_json::{Value, json};
 use tanto_driver::protocol::Report;
+#[cfg(not(all(feature = "hardware", target_os = "linux")))]
+use tanto_driver::protocol::Updates;
 
 #[cfg(all(feature = "hardware", target_os = "linux"))]
-pub use linux::DpiMonitor;
+pub use linux::MouseMonitor;
 #[cfg(all(feature = "hardware", target_os = "linux"))]
 use tanto_driver::linux;
 
 #[cfg(not(all(feature = "hardware", target_os = "linux")))]
-pub enum DpiMonitor {}
+pub enum MouseMonitor {}
 
 #[cfg(not(all(feature = "hardware", target_os = "linux")))]
-impl DpiMonitor {
-    pub fn latest_stage(&mut self) -> std::io::Result<Option<u8>> {
+impl MouseMonitor {
+    pub fn latest(&mut self) -> std::io::Result<Updates> {
         match *self {}
     }
 }
@@ -24,11 +26,11 @@ pub enum Target {
 }
 
 impl Target {
-    pub fn monitor_dpi(&self) -> Option<DpiMonitor> {
+    pub fn monitor(&self) -> Option<MouseMonitor> {
         match self {
             Self::Demo => None,
             #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => DpiMonitor::open(device).ok(),
+            Self::Hardware(device) => MouseMonitor::open(device).ok(),
         }
     }
 

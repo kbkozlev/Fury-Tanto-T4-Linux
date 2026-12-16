@@ -13,6 +13,8 @@ QtObject {
     property bool busy: false
     property int liveDpiStage: 0
     property bool watchingDpi: false
+    property int batteryPercent: -1
+    property bool batteryCharging: false
     property bool liveWriting: false
     signal devicesRefreshed
     signal writeFailed(string message)
@@ -94,11 +96,13 @@ QtObject {
     function pollJob() {
     }
 
-    function watchDpiDevice(index) {
+    function watchDevice(index) {
         liveDpiStage = 0
+        batteryPercent = -1
+        batteryCharging = false
     }
 
-    function pollDpi() {
+    function pollMouse() {
     }
 
     function chooseFile(kind) {

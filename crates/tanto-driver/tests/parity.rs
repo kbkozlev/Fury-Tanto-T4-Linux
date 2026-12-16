@@ -1,5 +1,7 @@
 use tanto_driver::profile::{CUSTOM_SHORTCUT, DpiStage, Profile, Shortcut};
-use tanto_driver::protocol::{PreparedProfile, decode_wired_dpi_stage, polling_report};
+use tanto_driver::protocol::{
+    Battery, PreparedProfile, decode_battery, decode_wired_dpi_stage, polling_report,
+};
 
 // Independent fixtures from the existing Python encoder and known wired layout.
 const MAIN: [&str; 4] = [
@@ -210,4 +212,24 @@ fn requires_a_left_click_on_any_button() {
     profile.back_action = Some(0);
     profile.other_actions[0] = None;
     assert!(PreparedProfile::new(&profile).is_ok());
+}
+
+/// The first two messages were recorded from a mouse, over USB and the receiver.
+#[test]
+fn decodes_the_battery_level() {
+    for (state, percent, charging) in [(3, 89, true), (1, 98, false), (2, 100, false)] {
+        assert_eq!(
+            decode_battery(&[3, 0x10, 0x40, state, percent]),
+            Some(Battery { percent, charging })
+        );
+    }
+    for invalid in [
+        &[][..],
+        &[3, 0x10, 0x40, 1],
+        &[3, 0x10, 0x40, 1, 101],
+        &[3, 0x10, 0x50, 0, 6],
+        &[3, 0x10, 0x40, 1, 98, 0],
+    ] {
+        assert_eq!(decode_battery(invalid), None);
+    }
 }
