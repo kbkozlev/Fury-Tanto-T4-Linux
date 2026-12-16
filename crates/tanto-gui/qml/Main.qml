@@ -55,6 +55,13 @@ ApplicationWindow {
     // writable device is selected, and after a failure until the next user action.
     property var liveQueue: []
     property bool livePaused: false
+    // The mouse was silent when settings were sent: send them when it is heard.
+    property bool waitingForMouse: false
+    // Changes that did not arrive at first. Say so once they have.
+    property bool confirmApplied: false
+    // The device selected now, and the one whose mouse was last heard in normal use.
+    property string selectedId: ""
+    property string heardId: ""
     property int inFlightReport: 0
     property bool applying: false
     property var rejectedBlocks: []
@@ -79,6 +86,17 @@ ApplicationWindow {
         livePaused = liveQueue.length > 0
         mouseStage = 0
         Qt.callLater(window.watchSelectedDevice)
+        const id = selectedDevice?.id ?? ""
+        if (id === selectedId)
+            return
+        selectedId = id
+        waitingForMouse = false
+        // A mouse that hibernates disconnects from Bluetooth. When the same one is
+        // back, send what was changed in the meantime.
+        if (livePaused && id !== "" && id === heardId && selectedDevice.connection === "Bluetooth") {
+            confirmApplied = true
+            Qt.callLater(window.resumeLiveQueue)
+        }
     }
 
     function flushLiveQueue() {
@@ -118,9 +136,11 @@ ApplicationWindow {
     function finishApplying() {
         const problems = rejectedBlocks.join(" ")
         const name = applyingProfile
+        const confirm = confirmApplied
         applying = false
         rejectedBlocks = []
         applyingProfile = ""
+        confirmApplied = false
         if (name) {
             const result = "“" + name + "” " + (editor.isDemo() ? "applied in demo mode" : "applied to the mouse")
             editor.status = problems ? result + ", except: " + problems : result + "."
@@ -128,13 +148,24 @@ ApplicationWindow {
         } else if (problems) {
             editor.status = problems
             notice.show(problems, true)
+        } else if (confirm) {
+            notice.show("Your changes were applied to the mouse.", false)
         }
     }
 
-    function liveWriteFailed(message) {
+    function mouseHeard() {
+        if (waitingForMouse)
+            resumeLiveQueue()
+        else if (!livePaused)
+            heardId = selectedId
+    }
+
+    function liveWriteFailed(message, silent) {
         if (!liveQueue.includes(inFlightReport))
             liveQueue = [inFlightReport].concat(liveQueue)
         livePaused = true
+        waitingForMouse = silent
+        confirmApplied = true
         applying = false
         rejectedBlocks = []
         notice.show(applyingProfile ? "Could not finish applying “" + applyingProfile + "”. " + message : message, true)
@@ -142,6 +173,7 @@ ApplicationWindow {
 
     function resumeLiveQueue() {
         livePaused = false
+        waitingForMouse = false
         flushLiveQueue()
     }
 
@@ -407,7 +439,8 @@ ApplicationWindow {
     Editor {
         id: editor
         onDevicesRefreshed: Qt.callLater(window.watchSelectedDevice)
-        onWriteFailed: message => window.liveWriteFailed(message)
+        onWriteFailed: (message, silent) => window.liveWriteFailed(message, silent)
+        onMouseHeard: window.mouseHeard()
         onLiveDpiStageChanged: {
             if (liveDpiStage > 0)
                 window.mouseStage = liveDpiStage

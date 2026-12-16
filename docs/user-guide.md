@@ -117,8 +117,8 @@ usages, named after the US keyboard layout:
   retry. A receipt is not a settings readback.
 - A mouse that has not been used for the sleep time and the hibernation time
   together turns its radio off. Over the receiver the app then says that the mouse
-  is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, then
-  use **Apply now**.
+  is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
+  the app sends the waiting settings by itself.
 - The app cannot read the settings stored in the mouse.
 
 ## Profiles
@@ -154,7 +154,8 @@ usages, named after the US keyboard layout:
   the receiver for higher rates. The live DPI stage is shown for a connected mouse.
 - The app notices by itself when you connect or disconnect the cable, the receiver
   or a paired Bluetooth mouse, and selects the cable first. Changes that were still
-  waiting are sent to the new connection only after you choose **Apply now**.
+  waiting are sent to the new connection only after you choose **Apply now**. When
+  the same Bluetooth mouse comes back, they are sent by themselves.
 - The **battery level**, and whether the mouse is charging, are shown next to the
   selected mouse on every connection. The mouse reports them every few seconds.
 - Fury's specification says that the lift-off distance cannot be adjusted, so

@@ -1,4 +1,4 @@
-use crate::backend::{Inventory, MouseMonitor, Target, discover, watch};
+use crate::backend::{Inventory, MouseMonitor, Target, WriteError, discover, watch};
 use crate::files::{Picker, trash_profile};
 use crate::library::ProfileLibrary;
 use cxx_qt::{CxxQtType, Threading};
@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{
     CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, import_windows_macro,
 };
-use tanto_driver::protocol::{check_macro, prepare_block};
+use tanto_driver::protocol::{Updates, check_macro, prepare_block};
 use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
@@ -81,7 +81,9 @@ mod ffi {
             report_id: i32,
         ) -> bool;
         #[qsignal]
-        fn write_failed(self: Pin<&mut Editor>, message: &QString);
+        fn write_failed(self: Pin<&mut Editor>, message: &QString, silent: bool);
+        #[qsignal]
+        fn mouse_heard(self: Pin<&mut Editor>);
         #[qinvokable]
         fn import_macro(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QString;
         #[qinvokable]
@@ -101,7 +103,7 @@ mod ffi {
 
 enum JobResult {
     Devices(Inventory),
-    Write(Result<String, String>),
+    Write(Result<String, WriteError>),
     File(Picker, Result<Option<Picked>, String>),
     Trash(PathBuf, Result<(), String>),
 }
@@ -399,7 +401,11 @@ impl ffi::Editor {
                 }
                 if let Some(battery) = updates.battery {
                     self.as_mut().set_battery_charging(battery.charging);
-                    self.set_battery_percent(i32::from(battery.percent));
+                    self.as_mut()
+                        .set_battery_percent(i32::from(battery.percent));
+                }
+                if updates != Updates::default() {
+                    self.mouse_heard();
                 }
             }
             Some(Err(_)) => self.set_monitor(None),
@@ -492,11 +498,12 @@ impl ffi::Editor {
         match result {
             Ok(JobResult::Devices(inventory)) => self.as_mut().show_inventory(inventory),
             Ok(JobResult::Write(result)) => {
-                let failed = result.is_err();
-                let message = QString::from(&result.unwrap_or_else(|error| error));
+                let silent = result.as_ref().err().map(|error| error.silent);
+                let message = result.unwrap_or_else(|error| error.message);
+                let message = QString::from(&message);
                 self.as_mut().set_status(message.clone());
-                if failed {
-                    self.as_mut().write_failed(&message);
+                if let Some(silent) = silent {
+                    self.as_mut().write_failed(&message, silent);
                 }
             }
             Ok(JobResult::File(picker, Ok(Some(Picked::File(path))))) => {
@@ -532,7 +539,7 @@ impl ffi::Editor {
                 let message = QString::from("Operation ended unexpectedly.");
                 self.as_mut().set_status(message.clone());
                 if self.rust().live_writing {
-                    self.as_mut().write_failed(&message);
+                    self.as_mut().write_failed(&message, false);
                 }
             }
         }
