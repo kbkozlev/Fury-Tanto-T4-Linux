@@ -3,7 +3,8 @@ mod bluez;
 mod hid;
 mod watch;
 
-use crate::protocol::{PreparedProfile, Report, Updates, polling_report};
+use crate::profile::Profile;
+use crate::protocol::{PreparedProfile, Report, Updates, dpi_stage_report, polling_report};
 use std::io;
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ pub use hid::{ApplyError, UsbDevice, UsbMode, discover_usb};
 use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, no_receipt, send_reports};
 pub use watch::watch_devices;
 
+const POWER_REPORT: u8 = 0x05;
 const POLLING_REPORT: u8 = 0x06;
 
 /// A mouse on any connection that can take settings.
@@ -74,6 +76,19 @@ impl Device {
             .map_err(|error| error.to_string())
     }
 
+    /// Switch to a DPI stage of the profile. This sends its DPI settings again.
+    pub fn set_dpi_stage(&self, profile: &Profile, stage: u8) -> Result<(), String> {
+        let mut profile = profile.clone();
+        if !self.supports_report(POWER_REPORT) {
+            // These receivers do not take the sensor settings.
+            profile.advanced.angle_snapping = None;
+            profile.advanced.ripple_control = None;
+        }
+        let report = dpi_stage_report(&profile, stage)?;
+        self.apply_reports(&[report])
+            .map_err(|error| error.to_string())
+    }
+
     /// Listen for stage notifications without writing settings.
     pub fn watch_dpi(&self, duration: Duration, stage_changed: impl FnMut(u8)) -> io::Result<()> {
         match self {
@@ -120,7 +135,6 @@ impl MouseMonitor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profile::Profile;
 
     #[test]
     fn bluetooth_leaves_out_only_the_polling_report() {

@@ -1,6 +1,7 @@
 use tanto_driver::profile::{CUSTOM_SHORTCUT, DpiStage, Profile, Shortcut};
 use tanto_driver::protocol::{
-    Battery, PreparedProfile, decode_battery, decode_wired_dpi_stage, polling_report,
+    Battery, PreparedProfile, decode_battery, decode_wired_dpi_stage, dpi_stage_report,
+    polling_report,
 };
 
 // Independent fixtures from the existing Python encoder and known wired layout.
@@ -246,4 +247,17 @@ fn dpi_button_uses_the_slot_the_mouse_reads() {
     profile.other_actions[3] = Some(0x21);
     assert_eq!(button_bytes(&profile, 5), [0x11, 0x01, 0x06]);
     assert_eq!(button_bytes(&profile, 3), button_bytes(&main, 3));
+}
+
+#[test]
+fn switching_the_stage_keeps_the_other_dpi_settings() {
+    let mut profile = Profile::main();
+    profile.stages[4].enabled = false;
+    let before = PreparedProfile::new(&profile).unwrap().reports()[0];
+    let after = dpi_stage_report(&profile, 6).unwrap();
+    assert_eq!(after.bytes()[24], 6);
+    assert_eq!(after.bytes()[..24], before.bytes()[..24]);
+    assert!(dpi_stage_report(&profile, 5).is_err(), "stage 5 is off");
+    assert!(dpi_stage_report(&profile, 0).is_err());
+    assert!(dpi_stage_report(&profile, 8).is_err());
 }

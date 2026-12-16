@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Tanto.Workbench
 
 WorkbenchPanel {
     id: panel
@@ -10,12 +11,16 @@ WorkbenchPanel {
     required property var activeStage
     required property int liveStage
     required property bool watchingDpi
+    // Show a button under each stage that switches the mouse to it.
+    required property bool switchable
+    required property bool canWrite
     property int sliderHeight: 180
     readonly property color editAccent: "#5baa84"
     readonly property color editSurface: "#253b30"
     readonly property string dpiHelp: "Higher DPI moves the pointer farther for the same mouse movement."
     signal valueEdited(int stageIndex, var dpi)
     signal stageToggled(int stageIndex, bool enabled)
+    signal stageApplied(int stageNumber)
     signal sliderActivityChanged(bool active)
 
     // The device uses 50-DPI steps up to 10,000 and 100-DPI steps thereafter.
@@ -40,7 +45,8 @@ WorkbenchPanel {
         }
         Label {
             visible: panel.watchingDpi
-            text: panel.liveStage > 0 ? "Mouse stage " + panel.liveStage : "Press the DPI button to detect stage"
+            text: panel.liveStage > 0 ? "Mouse stage " + panel.liveStage
+                : panel.switchable ? "Use Apply to switch the stage" : "Press the DPI button to detect stage"
             color: panel.liveStage > 0 ? palette.highlight : palette.midlight
             font.pixelSize: 12
         }
@@ -196,6 +202,25 @@ WorkbenchPanel {
                         regularExpression: /[0-9]{0,5}/
                     }
                     onEditingFinished: panel.valueEdited(column.index, text.length ? Number(text) : null)
+                }
+
+                WorkbenchButton {
+                    objectName: "applyStage" + column.stageNumber
+                    visible: panel.switchable
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    implicitWidth: 40
+                    implicitHeight: 28
+                    leftPadding: 1
+                    rightPadding: 1
+                    font.pixelSize: 12
+                    text: "Apply"
+                    enabled: panel.canWrite && column.stage.enabled && !column.live
+                    Accessible.name: "Switch the mouse to DPI stage " + column.stageNumber
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 450
+                    ToolTip.text: "Switch the mouse to this stage. No mouse button is set to change the DPI."
+                    onClicked: panel.stageApplied(column.stageNumber)
                 }
             }
         }

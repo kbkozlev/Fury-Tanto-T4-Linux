@@ -18,7 +18,10 @@ ScrollView {
         DpiPanel {
             stages: app.profile.stages
             activeStage: app.profile.active_stage
-            liveStage: controller.liveDpiStage
+            liveStage: app.knownStage
+            switchable: !app.hasDpiButton
+            canWrite: app.canWrite
+            onStageApplied: number => app.applyStage(number)
             watchingDpi: controller.watchingDpi
             sliderHeight: Math.max(92, Math.min(224, panel.height - 375))
             onSliderActivityChanged: active => app.sliderActivityChanged(active)
