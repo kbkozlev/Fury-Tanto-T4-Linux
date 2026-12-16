@@ -9,7 +9,7 @@ use std::time::Duration;
 
 pub use bluez::{BluetoothDevice, discover_bluetooth};
 pub use hid::{ApplyError, UsbDevice, UsbMode, discover_usb};
-use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, send_reports};
+use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, no_receipt, send_reports};
 pub use watch::watch_devices;
 
 const POLLING_REPORT: u8 = 0x06;

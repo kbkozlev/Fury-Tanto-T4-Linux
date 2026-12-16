@@ -204,7 +204,9 @@ fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) 
         } else {
             (
                 "Bluetooth · paired, disconnected",
-                Some("Switch the mouse to Bluetooth and wait until it connects."),
+                Some(
+                    "The mouse may be asleep. Move it to wake it, or switch it to Bluetooth, and wait until it connects.",
+                ),
             )
         };
         let battery = device.battery_percent;
