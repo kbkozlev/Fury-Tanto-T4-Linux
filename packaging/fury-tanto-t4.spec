@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.4.0
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        MIT
@@ -61,6 +61,12 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.5.0-1
+- Add repeated click, which sends left clicks while a button is held.
+- Add temporary DPI, which changes the pointer speed while a button is held.
+- Export macros as files for the Windows app.
+- Fix macro names and the polling rate when importing files of the Windows app.
+
 * Wed Dec 16 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.4.0-1
 - Fix the DPI button, which ignored the action chosen for it.
 - Switch the DPI stage in the app when no button does it, or with tantoctl.
