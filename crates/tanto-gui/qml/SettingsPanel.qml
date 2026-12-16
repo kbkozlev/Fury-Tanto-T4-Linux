@@ -64,7 +64,8 @@ ScrollView {
                 color: Theme.midlight
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
-                text: "Not available over Bluetooth. Use the USB cable or the 2.4 GHz receiver to change it."
+                objectName: "pollingUnavailable"
+                text: "Over Bluetooth the mouse always runs at about 133 Hz. Use the USB cable or the 2.4 GHz receiver for higher rates."
             }
         }
 

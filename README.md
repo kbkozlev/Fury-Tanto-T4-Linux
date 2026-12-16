@@ -18,8 +18,9 @@ The button action menu, with the power and sensor settings open:
 - Changes are applied to the mouse as you make them
 
 The goal is to match Fury's Windows app and then go further where the mouse allows
-it. Macros can be edited but not sent to the mouse yet, and the polling rate cannot
-be set over Bluetooth yet. See the [issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues)
+it. Macros can be edited but not sent to the mouse yet. Over Bluetooth the mouse
+always runs at about 133 Hz, so the polling rate can only be set over USB or the
+receiver. See the [issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues)
 for what is planned.
 
 ## Install

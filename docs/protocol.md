@@ -117,8 +117,8 @@ last part and tries up to 10 times.
 | --- | --- | --- |
 | `03 10 10 stage 00` | The DPI stage changed | Tested |
 | `03 10 50 status id` | Receipt for the report with this ID, status 0 is success | Tested |
-| `03 10 40 state percent` | Battery. State 2 is full and 3 is charging | Tested over Bluetooth |
-| `03 10 20 rate` | The polling rate changed | App |
+| `03 10 40 state percent` | Battery. State 2 is full and 3 is charging. Sent every two seconds over USB and every five over Bluetooth | Tested over USB and Bluetooth, except state 2 |
+| `03 10 20 rate` | The polling rate changed. Not sent over USB when the computer changes the rate | App |
 
 A receipt only says that the mouse accepted the report.
 
@@ -137,9 +137,14 @@ the mouse confirms it.
 
 Both belong to service `0xfee0`, which also has `0xfee1` (read), `0xfee2` (write
 without response) and `0xfee5` (indicate). Their use is unknown. DPI, power and button reports work (**tested**).
-The Windows app does not send the polling report over Bluetooth. Whether the mouse
-would accept it has not been tried, so this driver leaves it out for now. The mouse sends its battery level about every five seconds. Its
-Bluetooth HID descriptor has no Feature Reports, so hidraw cannot configure it.
+The mouse's Bluetooth HID descriptor has no Feature Reports, so hidraw cannot
+configure it.
+
+The polling report has no effect over Bluetooth (**tested**). The mouse confirms
+it, but sent about 133 movement reports per second before the change, at 125 Hz
+and at 1000 Hz. That matches a Bluetooth connection interval of 7.5 ms. This
+driver therefore leaves the report out, as the Windows app does. Over USB the same
+measurement gave 492 reports per second at 500 Hz and 940 at 1000 Hz.
 
 ## Files of the Windows app
 

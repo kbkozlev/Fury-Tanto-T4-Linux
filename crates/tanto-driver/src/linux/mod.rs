@@ -31,7 +31,7 @@ impl Device {
     pub fn supports_report(&self, report_id: u8) -> bool {
         match self {
             Self::Usb(device) => device.supports_report(report_id),
-            // Not tried on a mouse yet. The Windows app never sends it over Bluetooth.
+            // The mouse confirms it over Bluetooth, but its rate stays at about 133 Hz.
             Self::Bluetooth(device) => {
                 device.supports_configuration() && report_id != POLLING_REPORT
             }
