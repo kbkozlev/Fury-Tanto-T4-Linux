@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.3.0
+Version:        1.4.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        MIT
@@ -61,6 +61,13 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Wed Dec 16 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.4.0-1
+- Fix the DPI button, which ignored the action chosen for it.
+- Switch the DPI stage in the app when no button does it, or with tantoctl.
+- Say when the mouse is asleep, send the settings when it wakes up and confirm them.
+- Open the run dialog with Alt+F2, which works on Linux desktops.
+- Explain the hibernation time in its tooltip.
+
 * Wed Dec 16 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.3.0-1
 - Play macros from the mouse on all three connections.
 - Create macros as a list of steps, by recording them or as code.
