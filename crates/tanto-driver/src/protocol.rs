@@ -1,10 +1,16 @@
 //! Pure packet encoding. None of these functions performs hardware I/O.
-use crate::profile::{BUTTON_SLOTS, CUSTOM_SHORTCUT, DPI_STAGE_COUNT, Profile, dpi_index};
+use crate::profile::{
+    BUTTON_SLOTS, CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, dpi_index,
+};
 use crate::templates::{ACTIONS, BUTTON_NAMES, DPI_CODES, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER};
 
 pub const WIRED_FEATURE_LENGTHS: [(u8, usize); 4] = [(4, 52), (5, 13), (6, 9), (8, 59)];
 #[cfg(all(feature = "linux", target_os = "linux"))]
 pub(crate) const LIMITED_RECEIVER_FEATURE_LENGTHS: [(u8, usize); 3] = [(4, 52), (6, 9), (8, 59)];
+
+/// The macro report does not fit in one transfer, so it is sent in parts.
+pub const MACRO_REPORT: u8 = 0x09;
+pub const MACRO_PART_LENGTH: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Report {
@@ -12,6 +18,7 @@ pub enum Report {
     Power([u8; 13]),
     Polling([u8; 9]),
     Buttons([u8; 59]),
+    Macro([u8; 131]),
 }
 
 impl Report {
@@ -21,6 +28,7 @@ impl Report {
             Self::Power(bytes) => bytes,
             Self::Polling(bytes) => bytes,
             Self::Buttons(bytes) => bytes,
+            Self::Macro(bytes) => bytes,
         }
     }
 
@@ -30,7 +38,27 @@ impl Report {
             Self::Power(_) => "Power",
             Self::Polling(_) => "Polling",
             Self::Buttons(_) => "Buttons",
+            Self::Macro(_) => "Macro",
         }
+    }
+
+    /// The USB transfers of a macro report. The receiver wants the used length in
+    /// the last one. Every other report is a single transfer of its own bytes.
+    pub fn macro_parts(&self, receiver: bool) -> Option<[[u8; MACRO_PART_LENGTH]; 3]> {
+        let Self::Macro(bytes) = self else {
+            return None;
+        };
+        let mut parts = [[0; MACRO_PART_LENGTH]; 3];
+        for (index, (part, data)) in parts.iter_mut().zip(bytes[3..].chunks(60)).enumerate() {
+            let length = if receiver {
+                data.len() + 4
+            } else {
+                MACRO_PART_LENGTH
+            };
+            part[..4].copy_from_slice(&[MACRO_REPORT, length as u8, bytes[2], index as u8]);
+            part[4..4 + data.len()].copy_from_slice(data);
+        }
+        Some(parts)
     }
 }
 
@@ -93,48 +121,55 @@ pub fn decode_write_receipt(bytes: &[u8]) -> Option<(u8, u8)> {
     }
 }
 
-/// Prepare one settings block using the same encoder as a full profile write.
-pub fn prepare_report(profile: &Profile, report_id: u8) -> Result<Report, String> {
+/// Prepare one settings block using the same encoder as a full profile write. The
+/// buttons block is followed by the macros that its buttons play.
+pub fn prepare_block(profile: &Profile, report_id: u8) -> Result<Vec<Report>, String> {
     profile.validate()?;
-    match report_id {
-        0x04 => prepare_dpi(profile),
-        0x05 => Ok(prepare_power(profile)),
-        0x06 => polling_report(profile.polling_hz.unwrap_or(1000)),
-        0x08 => prepare_buttons(profile),
-        _ => Err("Unknown mouse settings block.".into()),
-    }
+    let report = match report_id {
+        0x04 => prepare_dpi(profile)?,
+        0x05 => prepare_power(profile),
+        0x06 => polling_report(profile.polling_hz.unwrap_or(1000))?,
+        0x08 => {
+            let mut reports = vec![prepare_buttons(profile)?];
+            reports.extend(prepare_macros(profile)?);
+            return Ok(reports);
+        }
+        _ => return Err("Unknown mouse settings block.".into()),
+    };
+    Ok(vec![report])
 }
 
 /// A complete prevalidated Main-based write. Unset values fall back to the preset,
 /// not the mouse's unknown stored settings.
 #[derive(Debug)]
-pub struct PreparedProfile([Report; 4]);
+pub struct PreparedProfile(Vec<Report>);
 
 impl PreparedProfile {
     pub fn new(profile: &Profile) -> Result<Self, String> {
-        profile.validate()?;
-        Ok(Self([
-            prepare_dpi(profile)?,
-            prepare_power(profile),
-            polling_report(profile.polling_hz.unwrap_or(1000))?,
-            prepare_buttons(profile)?,
-        ]))
+        let mut reports = Vec::new();
+        for block in [0x04, 0x05, 0x06, 0x08] {
+            reports.extend(prepare_block(profile, block)?);
+        }
+        Ok(Self(reports))
     }
 
-    pub fn reports(&self) -> &[Report; 4] {
+    /// DPI, power, polling and buttons, then one report for each macro in use.
+    pub fn reports(&self) -> &[Report] {
         &self.0
     }
 
     #[cfg(all(feature = "linux", target_os = "linux"))]
-    pub(crate) fn limited_receiver_reports(&self) -> [Report; 3] {
-        let [Report::Dpi(mut dpi), _, polling, buttons] = self.0 else {
-            unreachable!("prepared profiles start with the DPI report")
+    pub(crate) fn limited_receiver_reports(&self) -> Vec<Report> {
+        let &[Report::Dpi(mut dpi), _, ref rest @ ..] = self.0.as_slice() else {
+            unreachable!("prepared profiles start with the DPI and power reports")
         };
         // Preserve the established three-report path on receivers whose
         // descriptors don't match the complete layout.
         dpi[3..5].copy_from_slice(&MAIN_DPI[3..5]);
         set_checksum(&mut dpi);
-        [Report::Dpi(dpi), polling, buttons]
+        let mut reports = vec![Report::Dpi(dpi)];
+        reports.extend(rest);
+        reports
     }
 }
 
@@ -190,6 +225,7 @@ fn prepare_power(profile: &Profile) -> Report {
 
 const LEFT_CLICK_CODE: u8 = 0x02;
 const SHORTCUT_CODE: u8 = 0x11;
+const MACRO_CODE: u8 = 0x12;
 
 fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
     let mut buttons = MAIN_BUTTONS;
@@ -207,6 +243,8 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
                 )
             })?;
             [SHORTCUT_CODE, keys.modifiers, keys.key]
+        } else if action == MACRO {
+            [MACRO_CODE, 0, slot as u8 + 1]
         } else {
             ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
                 .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?
@@ -223,6 +261,92 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
     }
     set_checksum(&mut buttons);
     Ok(Report::Buttons(buttons))
+}
+
+fn prepare_macros(profile: &Profile) -> Result<Vec<Report>, String> {
+    let mut reports = Vec::new();
+    for (index, (slot, action)) in BUTTON_SLOTS
+        .into_iter()
+        .zip(profile.button_actions())
+        .enumerate()
+    {
+        if action != Some(MACRO) {
+            continue;
+        }
+        let binding = profile.macro_bindings[index].as_ref();
+        let entry = binding
+            .and_then(|name| profile.macros.iter().find(|entry| entry.name == *name))
+            .ok_or_else(|| format!("{}: choose the macro to play.", BUTTON_NAMES[index]))?;
+        let report = prepare_macro(entry, slot as u8 + 1, profile.macro_repeats[index])
+            .map_err(|error| format!("Macro “{}”: {error}", entry.name))?;
+        reports.push(report);
+    }
+    Ok(reports)
+}
+
+const MACRO_MAX_STEPS: usize = 50;
+/// In place of a key: wait for this many times 200 ms.
+const MACRO_WAIT: u8 = 0x03;
+const MACRO_WAIT_MS: u16 = 200;
+const MACRO_RELEASE: u8 = 0x80;
+/// The delay of a step has seven bits, in units of 10 ms.
+const MACRO_MAX_DELAY: u16 = 0x7f;
+
+fn prepare_macro(entry: &Macro, slot: u8, repeat: MacroRepeat) -> Result<Report, String> {
+    let mut steps = Vec::new();
+    let mut held = std::collections::BTreeSet::new();
+    for event in &entry.events {
+        // Keyboard keys as HID usages, then the mouse buttons.
+        if !matches!(event.code, 0x04..=0xe7 | 0xf1..=0xf5) {
+            return Err(format!("key code {:#04x} is not supported.", event.code));
+        }
+        if event.pressed {
+            held.insert(event.code);
+        } else {
+            held.remove(&event.code);
+        }
+        let (delay, mut waits) = if event.delay_ms <= MACRO_MAX_DELAY * 10 {
+            (event.delay_ms, 0)
+        } else {
+            (
+                event.delay_ms % MACRO_WAIT_MS,
+                event.delay_ms / MACRO_WAIT_MS,
+            )
+        };
+        let delay = ((delay + 5) / 10).max(1) as u8;
+        let release = if event.pressed { 0 } else { MACRO_RELEASE };
+        steps.push([delay | release, event.code]);
+        while waits > 0 {
+            let wait = waits.min(MACRO_MAX_DELAY);
+            steps.push([wait as u8, MACRO_WAIT]);
+            waits -= wait;
+        }
+    }
+    if steps.is_empty() {
+        return Err("it has no steps.".into());
+    }
+    if let Some(code) = held.first() {
+        return Err(format!(
+            "key code {code:#04x} is pressed but not released, so it would stay held."
+        ));
+    }
+    if steps.len() > MACRO_MAX_STEPS {
+        return Err("it is too long for the mouse. Use fewer steps or shorter delays.".into());
+    }
+    let mut bytes = [0; 131];
+    let (mode, count) = match repeat {
+        MacroRepeat::Times(count) => (0, count),
+        MacroRepeat::UntilPressed => (1, 1),
+        MacroRepeat::WhileHeld => (2, 1),
+    };
+    bytes[..4].copy_from_slice(&[MACRO_REPORT, 131, slot, mode]);
+    bytes[7] = count;
+    bytes[28] = steps.len() as u8;
+    for (target, step) in bytes[29..129].chunks_exact_mut(2).zip(&steps) {
+        target.copy_from_slice(step);
+    }
+    set_checksum(&mut bytes);
+    Ok(Report::Macro(bytes))
 }
 
 fn set_checksum(bytes: &mut [u8]) {

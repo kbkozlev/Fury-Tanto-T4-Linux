@@ -13,6 +13,7 @@ fn main() {
                 "qml/ButtonPanel.qml",
                 "qml/DpiPanel.qml",
                 "qml/MacroManager.qml",
+                "qml/MacroSetting.qml",
                 "qml/MouseMap.qml",
                 "qml/Notice.qml",
                 "qml/NumericSetting.qml",

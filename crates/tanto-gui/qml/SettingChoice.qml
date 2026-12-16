@@ -10,6 +10,7 @@ RowLayout {
     required property var choices
     required property int selection
     property int labelWidth: 132
+    property alias picker: choicePicker
     signal chosen(int choice)
     Layout.fillWidth: true
     spacing: 7

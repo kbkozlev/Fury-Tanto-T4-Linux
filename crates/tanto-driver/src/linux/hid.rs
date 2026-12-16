@@ -1,6 +1,6 @@
 use crate::protocol::{
-    LIMITED_RECEIVER_FEATURE_LENGTHS, PreparedProfile, Report, Updates, WIRED_FEATURE_LENGTHS,
-    decode_wired_dpi_stage, decode_write_receipt,
+    LIMITED_RECEIVER_FEATURE_LENGTHS, MACRO_PART_LENGTH, MACRO_REPORT, PreparedProfile, Report,
+    Updates, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, decode_write_receipt,
 };
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
@@ -57,6 +57,7 @@ struct Target {
     device_number: String,
     major_minor: String,
     full_profile: bool,
+    macros: bool,
 }
 
 impl UsbDevice {
@@ -80,7 +81,7 @@ impl UsbDevice {
     pub(super) fn supports_report(&self, report_id: u8) -> bool {
         self.target.as_ref().is_some_and(|target| {
             let mut layout = target.feature_layout().iter();
-            layout.any(|(id, _)| *id == report_id)
+            layout.any(|(id, _)| *id == report_id) || report_id == MACRO_REPORT && target.macros
         })
     }
 
@@ -171,6 +172,7 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
             device_number,
             major_minor,
             full_profile,
+            macros: lengths.get(&MACRO_REPORT) == Some(&MACRO_PART_LENGTH),
         });
     }
     for usb in ambiguous {
@@ -416,7 +418,10 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let target = device.configuration_target().map_err(before_write)?;
     if reports.iter().any(|report| {
         let bytes = report.bytes();
-        !target.feature_layout().contains(&(bytes[0], bytes.len()))
+        match report {
+            Report::Macro(_) => !target.macros,
+            _ => !target.feature_layout().contains(&(bytes[0], bytes.len())),
+        }
     }) {
         return Err(before_write(io::Error::other(
             "The selected interface does not support one of the prepared settings reports.",
@@ -426,20 +431,52 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|(_, error)| before_write(error.into()))?;
     send_reports(reports, |report| {
-        discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
-        set_feature(&file, report).map_err(ReportFailure::Transfer)?;
-        wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT)
-            .map_err(ReportFailure::Receipt)?;
+        if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
+            repeat_unconfirmed(|| send_macro(&mut file, &parts))?;
+        } else {
+            discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
+            set_feature(&file, report.bytes()).map_err(ReportFailure::Transfer)?;
+            wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT)
+                .map_err(ReportFailure::Receipt)?;
+        }
         // Keep the lock through the pause, including for a one-block live write.
         std::thread::sleep(REPORT_INTERVAL);
         Ok(())
     })
 }
 
-fn set_feature(file: &File, report: &Report) -> io::Result<()> {
-    let mut buffer = [0; 59];
-    let len = report.bytes().len();
-    buffer[..len].copy_from_slice(report.bytes());
+const MACRO_PART_INTERVAL: Duration = Duration::from_millis(200);
+const MACRO_ATTEMPTS: usize = 5;
+
+/// The receiver sometimes loses one part of a macro. The mouse then rejects it and
+/// keeps the previous one, so it is safe to send the whole macro again.
+fn repeat_unconfirmed(
+    mut send: impl FnMut() -> Result<(), ReportFailure>,
+) -> Result<(), ReportFailure> {
+    for _ in 1..MACRO_ATTEMPTS {
+        match send() {
+            Err(ReportFailure::Receipt(_)) => {}
+            result => return result,
+        }
+    }
+    send()
+}
+
+fn send_macro(file: &mut File, parts: &[[u8; MACRO_PART_LENGTH]]) -> Result<(), ReportFailure> {
+    for (index, part) in parts.iter().enumerate() {
+        if index > 0 {
+            std::thread::sleep(MACRO_PART_INTERVAL);
+        }
+        discard_queued_input(file).map_err(ReportFailure::Transfer)?;
+        set_feature(file, part).map_err(ReportFailure::Transfer)?;
+    }
+    wait_for_receipt(file, MACRO_REPORT, RECEIPT_TIMEOUT).map_err(ReportFailure::Receipt)
+}
+
+fn set_feature(file: &File, report: &[u8]) -> io::Result<()> {
+    let mut buffer = [0; MACRO_PART_LENGTH];
+    let len = report.len();
+    buffer[..len].copy_from_slice(report);
     let request = nix::request_code_readwrite!(b'H', 0x06, len);
     // HIDIOCSFEATURE takes a writable buffer of exactly the encoded length.
     let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
@@ -648,6 +685,7 @@ mod tests {
         ];
         let mut full_descriptor = limited_descriptor.to_vec();
         full_descriptor.extend([0x85, 5, 0x95, 12, 0xb1, 0]);
+        full_descriptor.extend([0x85, 9, 0x95, 63, 0xb1, 0]);
         let rate_only = [0x75, 8, 0x85, 6, 0x95, 8, 0xb1, 0];
 
         for (port, product, descriptor) in [
@@ -690,6 +728,8 @@ mod tests {
         );
         assert!(devices[2].supports_configuration());
         assert!(!devices[2].supports_full_profile());
+        assert!(devices[1].supports_report(MACRO_REPORT));
+        assert!(!devices[2].supports_report(MACRO_REPORT));
         assert!(!devices[3].supports_configuration());
         assert!(devices[3].configuration_target().is_err());
 
@@ -806,6 +846,30 @@ mod tests {
         assert_eq!(error.accepted, 1);
         assert_eq!(error.failed_report, Some("Power"));
         assert!(error.sent_without_confirmation);
+    }
+
+    #[test]
+    fn repeats_a_macro_only_while_it_is_not_confirmed() {
+        let run = |results: &mut Vec<Result<(), ReportFailure>>| {
+            let before = results.len();
+            let result = repeat_unconfirmed(|| results.remove(0));
+            (result, before - results.len())
+        };
+        let lost = || Err(ReportFailure::Receipt(io::Error::other("rejected")));
+        let gone = || Err(ReportFailure::Transfer(io::Error::other("disconnected")));
+
+        assert!(matches!(
+            run(&mut vec![lost(), Ok(()), lost()]),
+            (Ok(()), 2)
+        ));
+        assert!(matches!(
+            run(&mut vec![lost(), gone(), Ok(())]),
+            (Err(ReportFailure::Transfer(_)), 2)
+        ));
+        assert!(matches!(
+            run(&mut (0..9).map(|_| lost()).collect()),
+            (Err(ReportFailure::Receipt(_)), MACRO_ATTEMPTS)
+        ));
     }
 
     #[test]

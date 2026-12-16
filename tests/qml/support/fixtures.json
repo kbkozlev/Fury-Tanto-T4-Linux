@@ -84,7 +84,7 @@
       {
         "code": 17,
         "label": "Macro",
-        "writable": false
+        "writable": true
       },
       {
         "code": 22,
@@ -986,6 +986,26 @@
       null,
       null,
       null
+    ],
+    "macro_repeats": [
+      {
+        "times": 1
+      },
+      {
+        "times": 1
+      },
+      {
+        "times": 1
+      },
+      {
+        "times": 1
+      },
+      {
+        "times": 1
+      },
+      {
+        "times": 1
+      }
     ],
     "macros": [],
     "other_actions": [

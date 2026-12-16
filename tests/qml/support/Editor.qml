@@ -147,6 +147,27 @@ QtObject {
         profileRemoved(url)
     }
 
+    // Understands only well-formed macros. The controller reports errors itself.
+    function editMacro(data, index, name, text) {
+        const profile = JSON.parse(data)
+        const entry = {
+            name: name,
+            events: text.split("\n").map(line => {
+                const fields = line.split(" ")
+                return {
+                    code: Number(fields[1]),
+                    pressed: fields[0] === "press",
+                    delay_ms: Number(fields[2])
+                }
+            })
+        }
+        if (index < 0)
+            profile.macros.push(entry)
+        else
+            profile.macros[index] = entry
+        return JSON.stringify(profile)
+    }
+
     function applyLive(device, data, report) {
         if (busy)
             return false

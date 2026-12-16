@@ -56,13 +56,11 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
                     println!("The polling rate was not sent. It cannot be set over Bluetooth.");
                 }
                 Device::Usb(device) if device.mode == UsbMode::Wired => {
-                    println!(
-                        "Mouse acknowledged four reports. Stored settings were not read back."
-                    );
+                    println!("Mouse acknowledged all reports. Stored settings were not read back.");
                 }
                 Device::Usb(device) if device.supports_full_profile() => {
                     println!(
-                        "Receiver acknowledged four reports. Stored settings were not read back."
+                        "Receiver acknowledged all reports. Stored settings were not read back."
                     );
                 }
                 Device::Usb(_) => {

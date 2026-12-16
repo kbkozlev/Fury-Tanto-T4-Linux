@@ -37,7 +37,7 @@ the bytes from byte 3 up to the checksum, as a big-endian 16-bit number.
 | `0x05` | 13 | Sleep, hibernation, debounce |
 | `0x06` | 9 | Polling rate |
 | `0x08` | 59 | Button assignments |
-| `0x09` | 131 | One macro (**App**) |
+| `0x09` | 131 | One macro, sent in three parts |
 
 The encoder is in [protocol.rs](../crates/tanto-driver/src/protocol.rs) and the
 tables of DPI and action codes are in
@@ -79,7 +79,7 @@ mouse has six buttons, in slots 0–3, 6 and 7. The other slots keep their defau
 | Action | Bytes | Source |
 | --- | --- | --- |
 | Keyboard shortcut | `11 modifiers key` | App |
-| Macro | `12 00 slot+1`, with the macro sent in report `0x09` | App |
+| Macro | `12 00 slot+1`, with the macro sent in report `0x09` | Tested |
 | Repeated click ("fire button") | `08 00 00` | App |
 | Temporary DPI ("sniper button") | `10 00 03` | App |
 
@@ -89,27 +89,39 @@ usage code. The remaining actions are in the `ACTIONS` table.
 ### Macros, `0x09`
 
 The mouse stores and plays macros itself. One report is sent for each button that
-runs a macro. All of this section comes from the app.
+runs a macro, after the button report. Tested over the receiver, except for the
+wired details and the second half of the wait step.
 
 | Byte | Content |
 | --- | --- |
 | 0–1 | `09 83` |
 | 2 | Slot + 1 |
-| 3 | Repeat mode |
-| 4–6 | The same byte three times, meaning unknown |
-| 7 | Repeat count, at least 1 |
-| 28 | Number of events |
-| 29… | For each event: a delay byte, then the key code |
+| 3 | Repeat mode: 0 a number of times, 1 until any mouse button is pressed, 2 while the button is held |
+| 4–6 | The same byte three times. Always 0, meaning unknown |
+| 7 | Number of times, 1–255 |
+| 28 | Number of steps, at most 50 |
+| 29… | Two bytes for each step |
 | 129–130 | Checksum |
 
-The delay is in units of 10 ms, and the delay byte also says whether the key is
-pressed (`0x01`) or released (`0x81`). Delays above 1270 ms are split into extra
-events with key code `0x03`.
+A step is a delay and a key. The delay follows the step. Bits 0–6 are the delay in
+units of 10 ms, and bit 7 is set when the key is released. The mouse runs about 4%
+fast: 1000 ms takes 960 ms.
 
-The app sends a macro as three Feature Reports of 64 bytes: `09 40 slot+1 part`
-and then 60 bytes of the data, starting at byte 3. It waits 200 ms between parts.
-A second path, probably the receiver's, waits one second, uses length `0c` for the
-last part and tries up to 10 times.
+Keys `0x04`–`0xe7` are HID usage codes, with the modifiers at `0xe0`–`0xe7`.
+`0xf1`–`0xf5` are the left, right, middle, back and forward mouse buttons.
+Key `0x03` is a wait: its first byte is a number of 200 ms units. A delay above
+1270 ms is sent as the remainder in the step itself and a wait after it. The app
+always sets bit 0 of a delay, but the mouse also accepts even values.
+
+The report is longer than the 64 bytes that the interface takes, so it is sent in
+three Feature Reports, 200 ms apart: `09 length slot+1 part`, with parts 0–2, and
+then 60 bytes of the data from byte 3. The length is `40`. For the receiver, the
+last part has `0c`, the bytes it uses.
+
+The mouse answers once, after the last part, with `03 10 50 status 09`. The
+receiver sometimes loses a part: 2 of 28 macros were rejected with status 1. The
+mouse then keeps the previous macro, and sending the whole macro again works.
+This driver tries up to five times; the Windows app up to 10 times.
 
 ## Messages from the mouse
 
@@ -170,5 +182,5 @@ The lift-off value is at `0x8b4`.
 - The app contains a hidden control for motion sync. Whether this mouse supports it
   is unknown. Its other hidden controls do not apply: the mouse has no lights and no
   button for switching profiles, and it already wakes up when moved.
-- The meaning of the last byte of the temporary DPI action, and of bytes 4–6 of
+- The meaning of the last byte of the temporary DPI action and of bytes 4–6 of
   the macro report.
