@@ -12,10 +12,12 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # The CXX-Qt crates need matching versions, but Dependabot raises only one of
+    # them. Update all three in crates/tanto-gui/Cargo.toml by hand.
+    ignore:
+      - dependency-name: "cxx-qt*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
-      # The CXX-Qt crates only work together in matching versions.
-      cxx-qt:
-        patterns: ["cxx*"]
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
