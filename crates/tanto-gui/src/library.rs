@@ -48,10 +48,10 @@ impl ProfileLibrary {
             }
         }
         let mut paths: Vec<_> = paths.into_iter().filter(|path| path.is_file()).collect();
-        paths.sort_by(|left, right| {
-            left.file_name()
-                .cmp(&right.file_name())
-                .then_with(|| left.cmp(right))
+        // The app shows every name with a capital letter, so ignore case here.
+        paths.sort_by_cached_key(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            (name.to_lowercase(), path.clone())
         });
         paths
     }
@@ -289,6 +289,15 @@ mod tests {
         assert!(library.rename(&other, "Hidden").is_err());
         assert_eq!(library.rename(&daily, "Home").unwrap(), daily);
         assert!(daily.is_file() && renamed.is_file());
+
+        // The order ignores case: "alpha" comes before "Home" and "Work".
+        let lower = daily.with_file_name("alpha.json");
+        fs::write(&lower, "lower").unwrap();
+        assert_eq!(
+            library.entries(),
+            [lower.clone(), daily.clone(), renamed.clone()]
+        );
+        fs::remove_file(lower).unwrap();
 
         // A name that was hidden before is listed again.
         fs::remove_file(&other).unwrap();

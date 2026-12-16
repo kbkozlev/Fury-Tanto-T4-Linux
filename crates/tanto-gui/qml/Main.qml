@@ -43,7 +43,9 @@ ApplicationWindow {
             url: "",
             location: "Built-in preset"
         }
-    ].concat(JSON.parse(editor.profilesJson))
+    ].concat(JSON.parse(editor.profilesJson).map(entry => Object.assign(entry, {
+        name: capitalised(entry.name)
+    })))
     property bool dirty: false
     property string discardAction: ""
     property string discardProfileUrl: ""
@@ -201,13 +203,20 @@ ApplicationWindow {
         return true
     }
 
+    // Only for display. The file on disk keeps its own name.
+    function capitalised(name) {
+        const first = Array.from(name)[0] ?? ""
+        return first.toUpperCase() + name.slice(first.length)
+    }
+
     function displayProfileName(url) {
-        const name = url.toString().split("/").pop()
+        let name = url.toString().split("/").pop()
         try {
-            return decodeURIComponent(name).replace(/\.(json|pro)$/i, "")
+            name = decodeURIComponent(name)
         } catch (error) {
-            return name.replace(/\.(json|pro)$/i, "")
+            // Show a name that is not valid UTF-8 as it is.
         }
+        return capitalised(name.replace(/\.(json|pro)$/i, ""))
     }
 
     function requestDiscard(action, url = "") {

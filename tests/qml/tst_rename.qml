@@ -65,6 +65,23 @@ AppTest {
         compare(control("renameError").text, "")
     }
 
+    function test_names_are_shown_with_a_capital_letter() {
+        const lower = "file:///profiles/élan one.json"
+        editor.saveProfile(lower, editor.mainProfile())
+        compare(app.savedProfiles[1].name, "Élan one")
+        compare(app.savedProfiles[1].url, lower)
+        app.openProfile(lower)
+        compare(app.profileName, "Élan one")
+        sentWrites()
+        openRename()
+        compare(control("newProfileName").text, "Élan one")
+        typeName("work")
+        keyClick(Qt.Key_Return)
+        tryCompare(control("renameProfileDialog"), "visible", false)
+        compare(app.profileName, "Work")
+        compare(Object.keys(editor.files), ["file:///profiles/work.json"], "the file keeps the name as typed")
+    }
+
     function test_main_cannot_be_renamed() {
         click("profilePicker")
         const list = control("profilesList")
