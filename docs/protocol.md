@@ -74,7 +74,11 @@ that the distance cannot be changed. Byte 49 is always 1 in the app.
 ### Buttons, `0x08`
 
 Three bytes for each slot, starting at byte 3: a code and two parameters. The
-mouse has six buttons, in slots 0–3, 6 and 7. The other slots keep their defaults.
+mouse has six buttons: left, right and wheel click in slots 0–2, the DPI button in
+slot 5, and the forward and back side buttons in slots 6 and 7. The other slots keep
+their defaults. The Windows app changes slot 3 for the DPI button, but the mouse
+ignores that slot: with a different key in each unused slot, the button sent the one
+from slot 5 (**tested**).
 
 | Action | Bytes | Source |
 | --- | --- | --- |
@@ -183,7 +187,8 @@ measurement gave 120 reports per second at 125 Hz, 247 at 250 Hz, 492 at 500 Hz 
 
 ## Files of the Windows app
 
-In a `.pro` file, the record of each button starts at `0x9a0 + slot * 0x4f8`:
+In a `.pro` file, the record of each button starts at `0x9a0 + slot * 0x4f8`,
+with the DPI button in slot 3:
 
 | Offset | Content |
 | --- | --- |

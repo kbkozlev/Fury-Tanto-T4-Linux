@@ -233,3 +233,14 @@ fn decodes_the_battery_level() {
         assert_eq!(decode_battery(invalid), None);
     }
 }
+
+// Measured on a mouse: the button reads slot 5, not slot 3 like in the Windows app.
+#[test]
+fn dpi_button_uses_the_slot_the_mouse_reads() {
+    let main = Profile::main();
+    assert_eq!(button_bytes(&main, 5), [0x0d, 0, 0]);
+    let mut profile = main.clone();
+    profile.other_actions[3] = Some(0x21);
+    assert_eq!(button_bytes(&profile, 5), [0x11, 0x01, 0x06]);
+    assert_eq!(button_bytes(&profile, 3), button_bytes(&main, 3));
+}

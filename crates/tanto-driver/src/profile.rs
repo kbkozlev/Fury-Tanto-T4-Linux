@@ -12,7 +12,8 @@ const WINDOWS_PROFILE_SIZE: usize = 0x80e0;
 const WINDOWS_MACRO_SIZE: usize = 0xf0;
 pub const DPI_STAGE_COUNT: usize = 7;
 const LEGACY_DPI_STAGE_COUNT: usize = DPI_STAGE_COUNT + 1;
-pub(crate) const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
+/// Where a `.pro` file of the Windows app keeps each button.
+const WINDOWS_BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DpiStage {
@@ -340,7 +341,7 @@ impl Profile {
         }
         profile.active_stage = Some(active as u8 + 1);
         profile.migrate_legacy_selection();
-        let actions = BUTTON_SLOTS.map(|slot| Some(data[0x9a1 + slot * 0x4f8]));
+        let actions = WINDOWS_BUTTON_SLOTS.map(|slot| Some(data[0x9a1 + slot * 0x4f8]));
         profile.other_actions.copy_from_slice(&actions[..4]);
         profile.forward_action = actions[4];
         profile.back_action = actions[5];
@@ -356,7 +357,7 @@ impl Profile {
             ripple_control: Some(ripple == 1),
             angle_snapping: Some(angle == 1),
         };
-        for (index, slot) in BUTTON_SLOTS.into_iter().enumerate() {
+        for (index, slot) in WINDOWS_BUTTON_SLOTS.into_iter().enumerate() {
             if actions[index] == Some(CUSTOM_SHORTCUT) {
                 let base = 0x9a0 + slot * 0x4f8;
                 let shortcut = Shortcut {

@@ -1,6 +1,6 @@
 //! Pure packet encoding. None of these functions performs hardware I/O.
 use crate::profile::{
-    BUTTON_SLOTS, CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, dpi_index,
+    CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, dpi_index,
 };
 use crate::templates::{
     ACTIONS, BUTTON_NAMES, DPI_CODES, MACRO_EXTRA_KEYS, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER,
@@ -226,6 +226,9 @@ fn prepare_power(profile: &Profile) -> Report {
     Report::Power(power)
 }
 
+/// The slot that each physical button reads, in the order of `BUTTON_NAMES`. The
+/// Windows app puts the action of the DPI button in slot 3, which the mouse ignores.
+const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 5, 6, 7];
 const LEFT_CLICK_CODE: u8 = 0x02;
 const SHORTCUT_CODE: u8 = 0x11;
 const MACRO_CODE: u8 = 0x12;
