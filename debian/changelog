@@ -1,3 +1,12 @@
+fury-tanto-t4 (1.5.0) trixie; urgency=medium
+
+  * Add repeated click, which sends left clicks while a button is held.
+  * Add temporary DPI, which changes the pointer speed while a button is held.
+  * Export macros as files for the Windows app.
+  * Fix macro names and the polling rate when importing files of the Windows app.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Thu, 17 Dec 2026 00:28:26 +0200
+
 fury-tanto-t4 (1.4.0) trixie; urgency=medium
 
   * Fix the DPI button, which ignored the action chosen for it.

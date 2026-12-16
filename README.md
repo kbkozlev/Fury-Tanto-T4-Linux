@@ -17,10 +17,12 @@ The macro manager, where macros are built from steps, recorded or pasted as code
 
 - Seven DPI stages from 50 to 12,000 DPI, with the mouse's current stage shown live
 - Battery level and charging state, over USB, the 2.4 GHz receiver and Bluetooth
-- Button assignments: clicks, scrolling, media keys, ready-made and custom shortcuts
+- Button assignments: clicks, repeated click, temporary DPI, scrolling, media keys,
+  ready-made and custom shortcuts
 - Macros that the mouse stores and plays itself
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
-- Profiles, with import of the Windows app's `.pro` and `.macro` files
+- Profiles, with import of the Windows app's `.pro` files
+- Import and export of the Windows app's `.macro` files
 - Changes are applied to the mouse as you make them
 
 The goal is to match Fury's Windows app and then go further where the mouse allows
