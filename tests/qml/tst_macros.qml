@@ -189,4 +189,86 @@ AppTest {
         compare(list.count, 46)
         compare(control("addStep").enabled, false)
     }
+
+    // Simulated key events have no key code, so these go to the recorder itself.
+    function recorder() {
+        return control("recordArea").parent
+    }
+
+    function test_record_keys() {
+        openManager()
+        click("recordTab")
+        click("recordButton")
+        compare(recorder().recording, true)
+        for (const [code, pressed, time] of [[0xe1, true, 1000], [4, true, 1104], [4, true, 1200], [4, false, 1251], [0xe1, false, 2000]])
+            recorder().input(code, pressed, time)
+        click("recordButton")
+        compare(recorder().recording, false)
+        compare(code(), "press 0xE1 100\npress 0x04 150\nrelease 0x04 750\nrelease 0xE1 10")
+        compare(control("macroStepList").visible, true, "the result is shown as steps")
+        compare(control("macroStepList").count, 4)
+        compare(control("keepMacro").enabled, true)
+        click("discardMacro")
+        compare(code(), "")
+    }
+
+    function test_record_delay_options() {
+        openManager()
+        click("recordTab")
+        for (const [timing, expected] of [[1, "press 0x04 50\nrelease 0x04 50"], [2, "press 0x04 200\nrelease 0x04 50"]]) {
+            click("recordTab")
+            control("recordTiming").currentIndex = timing
+            click("recordButton")
+            recorder().input(4, true, 1000)
+            recorder().input(4, false, 1200)
+            click("recordButton")
+            compare(code(), expected)
+        }
+    }
+
+    function test_record_clicks_and_special_keys() {
+        openManager()
+        click("recordTab")
+        click("recordButton")
+        // These keys must not close the dialog or move the focus.
+        keyClick(Qt.Key_Escape)
+        keyClick(Qt.Key_Tab)
+        compare(recorder().recording, true)
+        mouseClick(control("recordArea"), 30, 30, Qt.RightButton)
+        click("recordButton")
+        compare(app.profile.macros.length, 0)
+        compare(code().split("\n").map(line => line.split(" ").slice(0, 2).join(" ")), ["press 0xF2", "release 0xF2"])
+    }
+
+    function test_recording_never_leaves_a_key_held() {
+        openManager()
+        click("recordTab")
+        click("recordButton")
+        recorder().input(5, false, 900)
+        recorder().input(4, true, 1000)
+        // Another control takes the keyboard.
+        control("macroName").forceActiveFocus()
+        compare(recorder().recording, false)
+        compare(code().split("\n").length, 2)
+        compare(control("macroProblem").visible, false)
+
+        click("recordTab")
+        click("recordButton")
+        recorder().input(0xe1, true, 0)
+        for (let time = 1; time < 100; ++time)
+            recorder().input(4, time % 2 === 1, time * 10)
+        compare(recorder().recording, false, "stops at the limit")
+        compare(code().split("\n").length, 46)
+        compare(control("macroProblem").visible, false)
+    }
+
+    function test_stopping_an_empty_recording_changes_nothing() {
+        openManager()
+        addMacro("Type A")
+        click("recordTab")
+        click("recordButton")
+        click("recordButton")
+        compare(code(), "press 0x04 20\nrelease 0x04 20")
+        compare(app.macroChanged, false)
+    }
 }

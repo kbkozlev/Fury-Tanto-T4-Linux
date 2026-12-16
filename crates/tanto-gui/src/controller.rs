@@ -11,7 +11,7 @@ use tanto_driver::profile::{
     CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, import_windows_macro,
 };
 use tanto_driver::protocol::{check_macro, prepare_block};
-use tanto_driver::{ACTIONS, BUTTON_NAMES, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
+use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -286,6 +286,7 @@ fn controls_json() -> String {
         "menu": menu,
         "keys": keys,
         "macro_keys": macro_keys,
+        "linux_keys": LINUX_KEYS,
     })
     .to_string()
 }

@@ -148,3 +148,18 @@ fn sends_only_macros_that_a_button_uses() {
     let old = Profile::from_json(old.to_string().as_bytes()).unwrap();
     assert_eq!(old.macro_repeats, [MacroRepeat::Times(1); 6]);
 }
+
+#[test]
+fn every_key_can_be_recorded_once() {
+    use tanto_driver::{LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
+    let keys = SHORTCUT_KEYS.iter().chain(MACRO_EXTRA_KEYS);
+    let mut named: Vec<u8> = keys.map(|key| key.0).filter(|code| *code < 0xf1).collect();
+    let mut recorded: Vec<u8> = LINUX_KEYS.iter().map(|key| key.1).collect();
+    named.sort_unstable();
+    recorded.sort_unstable();
+    assert_eq!(recorded, named);
+    // KEY_A, KEY_Q, KEY_LEFTSHIFT, KEY_F24 from linux/input-event-codes.h.
+    for pair in [(30, 0x04), (16, 0x14), (42, 0xe1), (194, 0x73)] {
+        assert!(LINUX_KEYS.contains(&pair));
+    }
+}

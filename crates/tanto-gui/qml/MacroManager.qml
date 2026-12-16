@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Tanto.Workbench
 
-// Edits one macro at a time, as a list of steps or as code. The code is what is
+// Edits one macro at a time, as a list of steps, by recording it or as code. The code is what is
 // kept; the list is filled from it and writes it again after each change.
 Dialog {
     id: macroManager
@@ -31,6 +31,11 @@ Dialog {
             const key = event.code.toString(16).toUpperCase().padStart(2, "0")
             return (event.pressed ? "press " : "release ") + "0x" + key + " " + event.delay_ms
         }).join("\n")
+    }
+
+    function replaceSteps(events) {
+        macroEvents.text = code(events)
+        app.macroChanged = true
     }
 
     function fillSteps() {
@@ -95,6 +100,10 @@ Dialog {
                 enabled: !macroManager.error
             }
             TabButton {
+                objectName: "recordTab"
+                text: "Record"
+            }
+            TabButton {
                 objectName: "codeTab"
                 text: "Code"
             }
@@ -108,9 +117,13 @@ Dialog {
                 id: macroSteps
                 objectName: "macroStepList"
                 keys: app.controls.macro_keys
-                onEdited: {
-                    macroEvents.text = macroManager.code(events())
-                    app.macroChanged = true
+                onEdited: macroManager.replaceSteps(events())
+            }
+            MacroRecorder {
+                linuxKeys: app.controls.linux_keys
+                onRecorded: events => {
+                    macroManager.replaceSteps(events)
+                    view.currentIndex = 0
                 }
             }
             ColumnLayout {

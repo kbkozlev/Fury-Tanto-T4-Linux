@@ -25,10 +25,15 @@ guide and for reporting a problem.
 
 ## Macros
 
-- Create macros in the **Macro manager**, in two ways that you can switch between
+- Create macros in the **Macro manager**, in three ways that you can switch between
   at any time:
   - **Steps** is a list. Choose a key or a click and add it, then change, move or
     delete single steps. For Shift+A, move the press of Shift above A.
+  - **Record** listens while you press keys, and while you click in its area. Delays
+    are kept as recorded, set to one value, or raised to a minimum. When you stop,
+    the recording replaces the current steps, and you can change them.
+    Only the app's own window is recorded: programs cannot read keys from other
+    windows on Wayland. Shortcuts that your desktop uses itself are not recorded.
   - **Code** shows the same macro as text, to type, paste or copy. See
     [Macro code](#macro-code).
 - Set a button to **Macro**, then choose the macro and how often it runs: a number

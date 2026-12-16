@@ -7,4 +7,4 @@ mod templates;
 #[cfg(all(feature = "linux", target_os = "linux"))]
 pub mod linux;
 
-pub use templates::{ACTIONS, BUTTON_NAMES, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
+pub use templates::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
