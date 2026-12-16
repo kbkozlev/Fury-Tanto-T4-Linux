@@ -3,11 +3,15 @@
 Configure the **Fury Tanto T4 Wireless** mouse on Linux, over USB, the 2.4 GHz
 receiver or Bluetooth. Includes a desktop app and a command-line tool, `tantoctl`.
 
-![Fury Tanto T4 app in demo mode, showing button assignments, the mouse, DPI stages and polling rate](docs/screenshot.png)
+![Fury Tanto T4 app with a simulated mouse, showing button assignments, a macro, the battery level, DPI stages and polling rate](docs/screenshot.png)
 
 The button action menu, with the power and sensor settings open:
 
 ![Fury Tanto T4 app with the Shortcuts menu, Power management and Sensor & debounce sections open](docs/screenshot-menus.png)
+
+The macro manager, where macros are built from steps, recorded or pasted as code:
+
+![Macro manager with the eight steps of a macro that copies and switches windows](docs/screenshot-macros.png)
 
 ## Features
 

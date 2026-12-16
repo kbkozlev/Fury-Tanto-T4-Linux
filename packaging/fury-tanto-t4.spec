@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.2.0
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        MIT
@@ -61,6 +61,15 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Wed Dec 16 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.3.0-1
+- Play macros from the mouse on all three connections.
+- Create macros as a list of steps, by recording them or as code.
+- Show the battery level and whether the mouse is charging.
+- Notice when the cable, receiver or Bluetooth connection changes.
+- Rename profiles in the app.
+- Show the app version in an About window.
+- Send settings again when the mouse does not confirm them.
+
 * Tue Dec 15 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.2.0-1
 - Configure DPI, power and buttons over Bluetooth.
 - Apply changes and loaded profiles to the mouse automatically.
