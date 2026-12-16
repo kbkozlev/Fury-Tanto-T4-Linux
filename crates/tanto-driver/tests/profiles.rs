@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use std::path::Path;
 use tanto_driver::profile::{
-    Advanced, CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, MacroRepeat, Profile, Shortcut,
-    import_windows_macro,
+    Advanced, CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, MacroRepeat, Profile,
+    Shortcut, export_windows_macro, import_windows_macro,
 };
 
 #[test]
@@ -166,6 +166,39 @@ fn copy_text() -> Macro {
 fn imports_a_macro_file_of_the_windows_app() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/windows.macro");
     assert_eq!(import_windows_macro(&path).unwrap(), copy_text());
+}
+
+#[test]
+fn exports_a_macro_file_for_the_windows_app() {
+    let folder = std::env::temp_dir().join(format!("tanto-export-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("export.macro");
+    let mut entry = copy_text();
+    export_windows_macro(&entry, &path).unwrap();
+    // Exactly the file that the Windows app wrote for the same macro.
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        include_bytes!("data/windows.macro")
+    );
+
+    // The longest macro, with a name that is cut before a character of two units.
+    entry.events = [true, false]
+        .repeat(MACRO_EVENT_LIMIT / 2)
+        .into_iter()
+        .map(|pressed| MacroEvent {
+            code: 0x04,
+            pressed,
+            delay_ms: 60_000,
+        })
+        .collect();
+    entry.name = format!("{}🖱 and more", "a".repeat(19));
+    export_windows_macro(&entry, &path).unwrap();
+    let read = import_windows_macro(&path).unwrap();
+    assert_eq!(read.name, "a".repeat(19));
+    assert_eq!(read.events, entry.events);
+
+    assert!(export_windows_macro(&entry, &folder.join("export.json")).is_err());
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

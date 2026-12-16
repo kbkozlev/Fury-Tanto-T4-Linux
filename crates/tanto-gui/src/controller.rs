@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{
     CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, TEMPORARY_DPI,
-    import_windows_macro,
+    WINDOWS_MACRO_NAME_LIMIT, export_windows_macro, import_windows_macro,
 };
 use tanto_driver::protocol::{Updates, check_macro, prepare_block};
 use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
@@ -87,6 +87,8 @@ mod ffi {
         fn mouse_heard(self: Pin<&mut Editor>);
         #[qinvokable]
         fn import_macro(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QString;
+        #[qinvokable]
+        fn export_macro(self: Pin<&mut Editor>, url: &QUrl, data: &QString, index: i32);
         #[qinvokable]
         fn read_macro(self: &Editor, text: &QString) -> QString;
         #[qinvokable]
@@ -569,16 +571,8 @@ impl ffi::Editor {
     }
 
     fn save_profile(self: Pin<&mut Self>, url: &QUrl, data: &QString) -> QUrl {
-        let result = local_path(url).and_then(|mut path| {
-            if path.extension().is_none() {
-                path.set_extension("json");
-                if path.exists() {
-                    return Err(
-                        "That .json file already exists. Select it by its full name to replace it."
-                            .into(),
-                    );
-                }
-            }
+        let result = local_path(url).and_then(|path| {
+            let path = with_extension(path, "json")?;
             decode(data)?.save(&path)?;
             Ok(path)
         });
@@ -745,6 +739,26 @@ impl ffi::Editor {
         self.profile_result(result, "Macro imported.")
     }
 
+    fn export_macro(self: Pin<&mut Self>, url: &QUrl, data: &QString, index: i32) {
+        let result = local_path(url).and_then(|path| {
+            let path = with_extension(path, "macro")?;
+            let profile = decode(data)?;
+            let entry = usize::try_from(index)
+                .ok()
+                .and_then(|index| profile.macros.get(index))
+                .ok_or("Choose a macro to export.")?;
+            export_windows_macro(entry, &path)?;
+            Ok(if entry.name.encode_utf16().count() > WINDOWS_MACRO_NAME_LIMIT {
+                format!(
+                    "Macro exported. Its name was shortened to {WINDOWS_MACRO_NAME_LIMIT} characters for the Windows app."
+                )
+            } else {
+                "Macro exported.".into()
+            })
+        });
+        self.set_status(QString::from(&result.unwrap_or_else(|error| error)));
+    }
+
     fn read_macro(&self, text: &QString) -> QString {
         QString::from(&macro_json(&text.to_string()).to_string())
     }
@@ -821,6 +835,20 @@ fn local_path(url: &QUrl) -> Result<PathBuf, String> {
     url.to_local_file()
         .map(|file| PathBuf::from(file.to_string()))
         .ok_or_else(|| "Choose a local file.".into())
+}
+
+/// Add the extension to a name that was typed without one. The file picker has not
+/// asked about replacing that file, so it must not exist yet.
+fn with_extension(mut path: PathBuf, extension: &str) -> Result<PathBuf, String> {
+    if path.extension().is_none() {
+        path.set_extension(extension);
+        if path.exists() {
+            return Err(format!(
+                "That .{extension} file already exists. Select it by its full name to replace it."
+            ));
+        }
+    }
+    Ok(path)
 }
 
 fn file_url(path: &std::path::Path) -> QUrl {

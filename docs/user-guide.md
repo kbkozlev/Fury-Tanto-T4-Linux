@@ -48,6 +48,9 @@ guide and for reporting a problem.
 - A macro has up to 46 steps, with delays in steps of 10 ms. Several very long
   delays can make it too long for the mouse; the macro manager says so. The mouse
   plays macros about 4% faster than set. Every pressed key must also be released.
+- **Export .macro…** saves the selected macro as a file for the Windows app, and
+  **Import .macro…** opens one. The Windows app shows at most 20 characters of the
+  name. How often a macro runs belongs to the button, so it is not part of the file.
 
 ### Macro code
 

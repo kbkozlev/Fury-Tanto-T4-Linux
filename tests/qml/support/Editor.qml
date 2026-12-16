@@ -33,6 +33,7 @@ QtObject {
     // Recorded calls.
     property var writes: []
     property var pickers: []
+    property var exports: []
     property var removals: []
 
     readonly property var usb: ({
@@ -151,6 +152,13 @@ QtObject {
         files = left
         refreshProfiles()
         profileRemoved(url)
+    }
+
+    function exportMacro(url, data, index) {
+        exports = exports.concat({
+            url: url.toString(),
+            name: JSON.parse(data).macros[index].name
+        })
     }
 
     // Understands only well-formed steps. The real one is tested in Rust.

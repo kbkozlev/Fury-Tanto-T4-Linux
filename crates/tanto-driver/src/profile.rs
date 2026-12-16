@@ -10,6 +10,8 @@ const FORMAT: &str = "tanto-linux/profile-v1";
 const SIZE_LIMIT: usize = 1024 * 1024;
 const WINDOWS_PROFILE_SIZE: usize = 0x80e0;
 const WINDOWS_MACRO_SIZE: usize = 0xf0;
+/// The most characters the Windows app lets you type for the name of a macro.
+pub const WINDOWS_MACRO_NAME_LIMIT: usize = 20;
 pub const DPI_STAGE_COUNT: usize = 7;
 const LEGACY_DPI_STAGE_COUNT: usize = DPI_STAGE_COUNT + 1;
 /// Where a `.pro` file of the Windows app keeps each button.
@@ -448,6 +450,33 @@ pub fn import_windows_macro(path: &Path) -> Result<Macro, String> {
     };
     entry.validate()?;
     Ok(entry)
+}
+
+/// Write a `.macro` file for the Windows app. It gets the start of a name that is too
+/// long for that app.
+pub fn export_windows_macro(entry: &Macro, path: &Path) -> Result<(), String> {
+    if !has_extension(path, "macro") {
+        return Err("Export the macro as .macro.".into());
+    }
+    entry.validate()?;
+    let mut data = [0; WINDOWS_MACRO_SIZE];
+    let mut name = Vec::new();
+    for character in entry.name.trim().chars() {
+        if name.len() + character.len_utf16() > WINDOWS_MACRO_NAME_LIMIT {
+            break;
+        }
+        name.extend_from_slice(character.encode_utf16(&mut [0; 2]));
+    }
+    for (target, unit) in data.chunks_exact_mut(2).zip(name) {
+        target.copy_from_slice(&unit.to_le_bytes());
+    }
+    data[0x34] = entry.events.len() as u8;
+    for (target, event) in data[0x38..].chunks_exact_mut(4).zip(&entry.events) {
+        target[0] = event.code;
+        target[1] = if event.pressed { 1 } else { 2 };
+        target[2..].copy_from_slice(&event.delay_ms.to_le_bytes());
+    }
+    write_atomic(path, &data).map_err(|error| error.to_string())
 }
 
 pub(crate) fn dpi_index(dpi: u16) -> Option<usize> {
