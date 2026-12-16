@@ -353,6 +353,39 @@ impl Drop for Session {
     }
 }
 
+/// Call `changed` when any Bluetooth device connects, disconnects or is paired,
+/// until it returns false.
+pub(super) fn watch_connections(mut changed: impl FnMut() -> bool) -> zbus::Result<()> {
+    let connection = connection::Builder::system()?.build()?;
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender(BLUEZ)?
+        .interface("org.freedesktop.DBus.Properties")?
+        .member("PropertiesChanged")?
+        .arg(0, DEVICE)?
+        .build();
+    for message in MessageIterator::for_match_rule(rule, &connection, Some(64))? {
+        if changes_connection(&message?) && !changed() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// The settings service can be used only once BlueZ has resolved the services.
+fn changes_connection(message: &Message) -> bool {
+    let body = message.body();
+    let Ok((interface, changed, _)) =
+        body.deserialize::<(&str, HashMap<&str, Value<'_>>, Vec<&str>)>()
+    else {
+        return false;
+    };
+    interface == DEVICE
+        && ["Connected", "ServicesResolved", "Paired"]
+            .iter()
+            .any(|key| changed.contains_key(key))
+}
+
 fn read_event(message: &Message, target: &Target) -> Option<Event> {
     let header = message.header();
     let path = header.path()?.as_str();
@@ -577,5 +610,33 @@ mod tests {
             signal(MOUSE, DEVICE, "Connected", false.into()),
             Some(Event::Disconnected)
         );
+    }
+
+    #[test]
+    fn only_connection_changes_call_for_a_new_search() {
+        let signal = |interface: &str, key: &str, value: Value<'_>| {
+            let changed = HashMap::from([(key, value)]);
+            Message::signal(
+                MOUSE,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+            )
+            .unwrap()
+            .build(&(interface, changed, Vec::<&str>::new()))
+            .unwrap()
+        };
+        for key in ["Connected", "ServicesResolved", "Paired"] {
+            assert!(changes_connection(&signal(DEVICE, key, true.into())));
+        }
+        assert!(!changes_connection(&signal(
+            DEVICE,
+            "RSSI",
+            (-60i16).into()
+        )));
+        assert!(!changes_connection(&signal(
+            BATTERY,
+            "Percentage",
+            90u8.into()
+        )));
     }
 }

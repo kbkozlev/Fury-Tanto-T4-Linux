@@ -18,7 +18,7 @@ impl MouseMonitor {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Target {
     Demo,
     #[cfg(all(feature = "hardware", target_os = "linux"))]
@@ -109,6 +109,15 @@ impl Inventory {
     }
 }
 
+/// Look for mice again after each connection change, until `found` returns false.
+pub fn watch(_found: impl FnMut(Inventory) -> bool) {
+    #[cfg(all(feature = "hardware", target_os = "linux"))]
+    {
+        let mut found = _found;
+        linux::watch_devices(|| found(discover(false)));
+    }
+}
+
 pub fn discover(demo: bool) -> Inventory {
     let mut result = Inventory::default();
     if demo {
@@ -149,10 +158,10 @@ pub fn discover(demo: bool) -> Inventory {
                             "Receiver writes DPI, polling and buttons. Use Wired USB for power and sensor settings.",
                         ),
                         linux::UsbMode::Receiver => Some(
-                            "The 2.4 GHz configuration interface was not found. Reconnect the receiver, then refresh.",
+                            "The 2.4 GHz configuration interface was not found. Reconnect the receiver.",
                         ),
                         linux::UsbMode::Wired if !writable => Some(
-                            "The wired configuration interface was not found. Reconnect the mouse with a USB data cable, then refresh.",
+                            "The wired configuration interface was not found. Reconnect the mouse with a USB data cable.",
                         ),
                         linux::UsbMode::Wired => None,
                     };
@@ -189,14 +198,12 @@ fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) 
         } else if device.connected {
             (
                 "Bluetooth · connected · discovery only",
-                Some(
-                    "The Bluetooth settings service was not found. Reconnect the mouse, then refresh.",
-                ),
+                Some("The Bluetooth settings service was not found. Reconnect the mouse."),
             )
         } else {
             (
                 "Bluetooth · paired, disconnected",
-                Some("Switch the mouse to Bluetooth and wait until it connects, then refresh."),
+                Some("Switch the mouse to Bluetooth and wait until it connects."),
             )
         };
         let battery = device.battery_percent;

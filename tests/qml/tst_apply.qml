@@ -63,4 +63,17 @@ AppTest {
         click("retryApply")
         compare(sentReports(), [power])
     }
+
+    // The controller reports a new connection by itself while the window is open.
+    function test_swapped_connection_waits_for_apply_now() {
+        setSleep(60)
+        connectMouse(editor.bluetooth)
+        compare(app.selectedDevice.connection, "Bluetooth")
+        verifyNothingSent()
+        compare(app.mouseOutdated, true)
+        click("retryApply")
+        compare(sentReports(), [power])
+        setSleep(90)
+        compare(sentReports(), [power])
+    }
 }

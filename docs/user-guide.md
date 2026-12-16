@@ -87,6 +87,9 @@ guide and for reporting a problem.
   cannot be changed over Bluetooth: the mouse always sends about 133 updates per
   second there, whatever the setting. That control is turned off; use the cable or
   the receiver for higher rates. The live DPI stage is shown for a connected mouse.
+- The app notices by itself when you connect or disconnect the cable, the receiver
+  or a paired Bluetooth mouse, and selects the cable first. Changes that were still
+  waiting are sent to the new connection only after you choose **Apply now**.
 - The **battery level**, and whether the mouse is charging, are shown next to the
   selected mouse on every connection. The mouse reports them every few seconds.
 - Fury's specification says that the lift-off distance cannot be adjusted, so

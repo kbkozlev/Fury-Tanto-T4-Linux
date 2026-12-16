@@ -1,6 +1,7 @@
 //! Linux discovery and writes. The normal kernel HID driver still handles pointer input.
 mod bluez;
 mod hid;
+mod watch;
 
 use crate::protocol::{PreparedProfile, Report, Updates, polling_report};
 use std::io;
@@ -9,6 +10,7 @@ use std::time::Duration;
 pub use bluez::{BluetoothDevice, discover_bluetooth};
 pub use hid::{ApplyError, UsbDevice, UsbMode, discover_usb};
 use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, send_reports};
+pub use watch::watch_devices;
 
 const POLLING_REPORT: u8 = 0x06;
 
