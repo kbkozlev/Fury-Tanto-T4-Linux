@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{
-    CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, import_windows_macro,
+    CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, TEMPORARY_DPI,
+    import_windows_macro,
 };
 use tanto_driver::protocol::{Updates, check_macro, prepare_block};
 use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
@@ -263,7 +264,7 @@ fn controls_json() -> String {
             json!({
                 "code": id,
                 "label": label,
-                "writable": wire.is_some() || [CUSTOM_SHORTCUT, MACRO].contains(id),
+                "writable": wire.is_some() || [CUSTOM_SHORTCUT, MACRO, TEMPORARY_DPI].contains(id),
             })
         })
         .collect();

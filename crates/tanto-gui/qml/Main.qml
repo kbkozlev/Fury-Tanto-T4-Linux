@@ -380,6 +380,24 @@ ApplicationWindow {
         }
         if (code !== 16)
             updated.shortcuts[index] = null
+        if (code !== 22)
+            updated.temporary_dpi[index] = null
+        else if (actionCode(index) !== 22)
+            updated.temporary_dpi[index] = 400
+    }
+
+    // Without a value the driver sends the one of the Windows app.
+    function temporaryDpi(index) {
+        return profile.temporary_dpi[index] ?? 150
+    }
+
+    function setTemporaryDpi(index, value) {
+        const dpi = Math.min(10000, Math.max(50, Math.round(value / 50) * 50))
+        if (dpi === temporaryDpi(index))
+            return
+        edit(updated => {
+            updated.temporary_dpi[index] = dpi
+        }, 0x08)
     }
 
     function shortcutLabel(shortcut) {

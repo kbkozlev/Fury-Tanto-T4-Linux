@@ -8,6 +8,7 @@ AppTest {
     readonly property int rightClick: 2
     readonly property int copy: 0x21
     readonly property int customShortcut: 0x10
+    readonly property int temporaryDpi: 0x16
 
     function item(menu, matches) {
         for (let index = 0; index < menu.count; ++index) {
@@ -53,6 +54,49 @@ AppTest {
         choose(4, "Main functions", 0x0a)
         compare(sentButtons().forward_action, 0x0a)
         compare(control("buttonAssignment4").text, "Repeated click")
+    }
+
+    function test_temporary_dpi() {
+        choose(4, "DPI", temporaryDpi)
+        const sent = sentButtons()
+        compare(sent.forward_action, temporaryDpi)
+        compare(sent.temporary_dpi[4], 400)
+        compare(control("temporaryDpi4Field").visible, true)
+        compare(control("temporaryDpi5Field").visible, false)
+        compare(app.hasDpiButton, true, "the DPI button still switches stages")
+
+        // Typed values are rounded to what the mouse takes.
+        for (const [typed, dpi] of [["820", 800], ["99999", 10000], ["1", 50], ["1650", 1650]]) {
+            const field = control("temporaryDpi4Field")
+            mouseClick(field)
+            field.selectAll()
+            for (const digit of typed)
+                keyClick(digit)
+            keyClick(Qt.Key_Return)
+            compare(field.text, String(dpi))
+            compare(sentButtons().temporary_dpi[4], dpi)
+        }
+
+        const slider = control("temporaryDpi4Slider")
+        slider.forceActiveFocus()
+        keyClick(Qt.Key_Right)
+        compare(sentButtons().temporary_dpi[4], 1700)
+        compare(control("temporaryDpi4Field").text, "1700")
+
+        // Choosing it again keeps the value, another action removes it.
+        choose(4, "DPI", temporaryDpi)
+        verifyNothingSent()
+        choose(4, "", disabled)
+        compare(sentButtons().temporary_dpi[4], null)
+        compare(control("temporaryDpi4Field").visible, false)
+    }
+
+    function test_temporary_dpi_from_an_older_profile() {
+        const profile = JSON.parse(JSON.stringify(app.mainPreset))
+        profile.back_action = temporaryDpi
+        app.loadLocal(JSON.stringify(profile), "Older", false)
+        compare(control("temporaryDpi5Field").visible, true)
+        compare(control("temporaryDpi5Field").text, "150")
     }
 
     function test_last_left_click_cannot_be_removed() {

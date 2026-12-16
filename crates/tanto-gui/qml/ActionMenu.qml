@@ -42,10 +42,7 @@ WorkbenchMenu {
 
     Component {
         id: actionEntry
-        ActionMenuItem {
-            // Actions that cannot be sent yet are only listed while a profile uses them.
-            listed: current || app.controls.actions.find(action => action.code === code).writable
-        }
+        ActionMenuItem {}
     }
 
     Component {
@@ -57,10 +54,8 @@ WorkbenchMenu {
     component ActionMenuItem: MenuItem {
         id: menuItem
         property int code: -1
-        property bool listed: true
         readonly property bool current: subMenu ? subMenu.current === true : code === actionMenu.action
-        visible: listed
-        implicitHeight: listed ? 30 : 0
+        implicitHeight: 30
         height: implicitHeight
         leftPadding: 8
         rightPadding: subMenu ? 28 : 14

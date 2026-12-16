@@ -19,6 +19,9 @@ guide and for reporting a problem.
   shortcut does depends on your desktop. They have not all been tried on a mouse yet.
 - **Repeated click** sends left clicks for as long as you hold the button, about 13
   per second.
+- **Temporary DPI**, under DPI, changes the pointer speed while you hold the button,
+  for example to aim slowly. Choose 50 to 10,000 DPI with the slider or the field
+  below the button. Profiles from the Windows app use 150 DPI.
 - At least one button must be set to **Left click**. To move it, assign it to
   another button first.
 - Unsupported imported actions are kept in the local profile but cannot be sent to

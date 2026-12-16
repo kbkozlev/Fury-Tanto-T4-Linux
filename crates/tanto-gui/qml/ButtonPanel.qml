@@ -9,6 +9,13 @@ ScrollView {
     required property var controller
     signal shortcutRequested(int controlIndex)
     signal macrosRequested
+    // Finer steps at the low end, where a temporary DPI is used most.
+    readonly property var temporaryDpiSteps: {
+        const values = []
+        for (let dpi = 50; dpi <= 10000; dpi += dpi < 1000 ? 50 : dpi < 3000 ? 100 : 500)
+            values.push(dpi)
+        return values
+    }
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -133,6 +140,20 @@ ScrollView {
                         app: panel.app
                         controlIndex: buttonRow.controlIndex
                         visible: app.actionCode(buttonRow.controlIndex) === 17
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 34
+                        Layout.bottomMargin: 8
+                    }
+
+                    ActionSetting {
+                        app: panel.app
+                        name: "temporaryDpi" + buttonRow.controlIndex
+                        visible: app.actionCode(buttonRow.controlIndex) === 22
+                        label: "DPI"
+                        help: "The DPI while you hold this button, from 50 to 10,000. Letting go returns to the DPI stage in use."
+                        steps: panel.temporaryDpiSteps
+                        number: app.temporaryDpi(buttonRow.controlIndex)
+                        onEdited: value => app.setTemporaryDpi(buttonRow.controlIndex, value)
                         Layout.fillWidth: true
                         Layout.leftMargin: 34
                         Layout.bottomMargin: 8
