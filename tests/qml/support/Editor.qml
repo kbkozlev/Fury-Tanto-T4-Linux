@@ -147,19 +147,33 @@ QtObject {
         profileRemoved(url)
     }
 
-    // Understands only well-formed macros. The controller reports errors itself.
+    // Understands only well-formed steps. The real one is tested in Rust.
+    function readMacro(text) {
+        const events = []
+        for (const line of text.split("\n").filter(line => line.trim())) {
+            const fields = line.trim().split(/\s+/)
+            if (fields.length !== 3)
+                return JSON.stringify({
+                    error: "Line " + (events.length + 1) + ": not a step."
+                })
+            events.push({
+                code: Number(fields[1]),
+                pressed: fields[0] === "press",
+                delay_ms: Number(fields[2])
+            })
+        }
+        const held = events.filter(event => event.pressed).length * 2 !== events.length
+        return JSON.stringify({
+            events: events,
+            problem: held ? "a key stays held." : null
+        })
+    }
+
     function editMacro(data, index, name, text) {
         const profile = JSON.parse(data)
         const entry = {
             name: name,
-            events: text.split("\n").map(line => {
-                const fields = line.split(" ")
-                return {
-                    code: Number(fields[1]),
-                    pressed: fields[0] === "press",
-                    delay_ms: Number(fields[2])
-                }
-            })
+            events: JSON.parse(readMacro(text)).events
         }
         if (index < 0)
             profile.macros.push(entry)

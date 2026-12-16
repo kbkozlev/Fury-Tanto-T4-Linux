@@ -14,6 +14,7 @@ fn main() {
                 "qml/DpiPanel.qml",
                 "qml/MacroManager.qml",
                 "qml/MacroSetting.qml",
+                "qml/MacroSteps.qml",
                 "qml/MouseMap.qml",
                 "qml/Notice.qml",
                 "qml/NumericSetting.qml",

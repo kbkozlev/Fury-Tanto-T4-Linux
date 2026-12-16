@@ -1,24 +1,41 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Tanto.Workbench
 
+// Edits one macro at a time, as a list of steps or as code. The code is what is
+// kept; the list is filled from it and writes it again after each change.
 Dialog {
     id: macroManager
     required property var app
     required property var controller
+    readonly property var reading: JSON.parse(controller.readMacro(macroEvents.text))
+    readonly property string error: reading.error ?? ""
+    readonly property string problem: reading.events?.length ? reading.problem ?? "" : ""
     objectName: "macroManager"
     anchors.centerIn: parent
-    width: Math.min(app.width - 80, 650)
+    width: Math.min(app.width - 80, 720)
+    height: Math.min(app.height - 60, 620)
     title: "Macro manager"
     modal: true
     closePolicy: app.macroChanged ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     function showMacro(macroDraft) {
         macroName.text = macroDraft ? macroDraft.name : ""
-        macroEvents.text = macroDraft ? macroDraft.events.map(event => {
-            const code = event.code.toString(16).toUpperCase().padStart(2, "0")
-            return (event.pressed ? "press " : "release ") + "0x" + code + " " + event.delay_ms
-        }).join("\n") : ""
+        macroEvents.text = macroDraft ? code(macroDraft.events) : ""
+        fillSteps()
+    }
+
+    function code(events) {
+        return events.map(event => {
+            const key = event.code.toString(16).toUpperCase().padStart(2, "0")
+            return (event.pressed ? "press " : "release ") + "0x" + key + " " + event.delay_ms
+        }).join("\n")
+    }
+
+    function fillSteps() {
+        if (!error)
+            macroSteps.load(reading.events)
     }
 
     contentItem: ColumnLayout {
@@ -32,11 +49,11 @@ Dialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            ComboBox {
+            WorkbenchCombo {
                 id: macroPicker
                 objectName: "macroPicker"
                 Layout.fillWidth: true
-                Accessible.name: "Select local macro"
+                Accessible.name: "Select macro"
                 model: ["New macro"].concat(app.profile.macros.map(entry => entry.name))
                 currentIndex: app.macroIndex + 1
                 onActivated: {
@@ -48,7 +65,7 @@ Dialog {
                     }
                 }
             }
-            Button {
+            WorkbenchButton {
                 text: "Import .macro…"
                 enabled: !app.macroChanged && !controller.busy
                 onClicked: controller.chooseFile("macro")
@@ -63,31 +80,82 @@ Dialog {
             maximumLength: 80
             onTextEdited: app.macroChanged = true
         }
-        ScrollView {
+        TabBar {
+            id: view
             Layout.fillWidth: true
-            Layout.preferredHeight: 170
-            TextArea {
-                id: macroEvents
-                objectName: "macroEvents"
-                Accessible.name: "Macro events"
-                font.family: "monospace"
-                placeholderText: "press 0x04 0\nrelease 0x04 40"
-                onTextChanged: {
-                    if (activeFocus)
-                        app.macroChanged = true
+            onCurrentIndexChanged: {
+                if (currentIndex === 0)
+                    macroManager.fillSteps()
+            }
+
+            TabButton {
+                objectName: "stepsTab"
+                text: "Steps"
+                // The list cannot show code with a mistake in it.
+                enabled: !macroManager.error
+            }
+            TabButton {
+                objectName: "codeTab"
+                text: "Code"
+            }
+        }
+        StackLayout {
+            currentIndex: view.currentIndex
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            MacroSteps {
+                id: macroSteps
+                objectName: "macroStepList"
+                keys: app.controls.macro_keys
+                onEdited: {
+                    macroEvents.text = macroManager.code(events())
+                    app.macroChanged = true
+                }
+            }
+            ColumnLayout {
+                spacing: 7
+
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    TextArea {
+                        id: macroEvents
+                        objectName: "macroEvents"
+                        Accessible.name: "Macro code"
+                        font.family: "monospace"
+                        placeholderText: "press 0x04 50\nrelease 0x04 50"
+                        onTextChanged: {
+                            if (activeFocus)
+                                app.macroChanged = true
+                        }
+                    }
+                }
+                Label {
+                    text: "Type or paste one step per line: press or release, hex key code, and the delay after it in milliseconds. Up to 46 steps. The user guide lists the key codes."
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Theme.midlight
                 }
             }
         }
         Label {
-            text: "One step per line: press or release, hex key code, and the delay after it in milliseconds, in steps of 10. The mouse takes up to 50 steps; a delay above 1270 ms counts as an extra one."
+            objectName: "macroProblem"
+            visible: text.length > 0
+            text: macroManager.error ? macroManager.error
+                : macroManager.problem ? "The mouse cannot play this macro yet: " + macroManager.problem : ""
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             wrapMode: Text.Wrap
+            color: Theme.highlight
         }
         RowLayout {
-            Button {
+            Layout.fillWidth: true
+            WorkbenchButton {
                 objectName: "keepMacro"
                 text: "Keep macro in profile"
-                enabled: app.macroChanged
+                highlighted: true
+                enabled: app.macroChanged && !macroManager.error
                 onClicked: {
                     const index = app.macroIndex < 0 ? app.profile.macros.length : app.macroIndex
                     const result = controller.editMacro(app.serialise(), app.macroIndex, macroName.text, macroEvents.text)
@@ -97,22 +165,25 @@ Dialog {
                     }
                 }
             }
-            Button {
-                text: "Discard macro edits"
+            WorkbenchButton {
+                objectName: "discardMacro"
+                text: "Discard edits"
                 enabled: app.macroChanged
                 onClicked: app.selectMacro(app.macroIndex)
             }
-            Button {
+            WorkbenchButton {
                 text: "Remove macro"
                 enabled: app.macroIndex >= 0 && !app.macroChanged
                 onClicked: app.loadLocal(controller.removeMacro(app.serialise(), app.macroIndex), app.profileName, true)
             }
-        }
-        Button {
-            text: "Done"
-            Layout.alignment: Qt.AlignRight
-            enabled: !app.macroChanged
-            onClicked: macroManager.close()
+            Item {
+                Layout.fillWidth: true
+            }
+            WorkbenchButton {
+                text: "Done"
+                enabled: !app.macroChanged
+                onClicked: macroManager.close()
+            }
         }
     }
 }

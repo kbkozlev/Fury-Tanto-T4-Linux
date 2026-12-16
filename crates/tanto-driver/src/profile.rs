@@ -32,6 +32,9 @@ pub struct Advanced {
     pub sleep_seconds: Option<u16>,
 }
 
+/// The limit of the Windows app.
+pub const MACRO_EVENT_LIMIT: usize = 46;
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct MacroEvent {
     pub code: u8,
@@ -50,8 +53,11 @@ impl Macro {
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err("Use a macro name from 1 to 80 characters.".into());
         }
-        if self.events.len() > 46 || self.events.iter().any(|event| event.code == 0) {
-            return Err("Use at most 46 macro events with nonzero key codes.".into());
+        if self.events.len() > MACRO_EVENT_LIMIT {
+            return Err(format!("Use at most {MACRO_EVENT_LIMIT} macro steps."));
+        }
+        if self.events.iter().any(|event| event.code == 0) {
+            return Err("A macro step has no key.".into());
         }
         Ok(())
     }
@@ -480,7 +486,7 @@ fn windows_name(bytes: &[u8], fallback: &str) -> String {
 }
 
 fn windows_events(bytes: &[u8], count: u32) -> Result<Vec<MacroEvent>, String> {
-    if count > 46 || bytes.len() < count as usize * 4 {
+    if count > MACRO_EVENT_LIMIT as u32 || bytes.len() < count as usize * 4 {
         return Err("Invalid Windows macro event count.".into());
     }
     bytes[..count as usize * 4]
