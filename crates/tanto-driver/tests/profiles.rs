@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use tanto_driver::profile::{
     Advanced, CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, MacroRepeat, Profile,
-    Shortcut, export_windows_macro, import_windows_macro,
+    Shortcut, TEMPORARY_DPI, export_windows_macro, export_windows_profile, import_windows_macro,
 };
 
 #[test]
@@ -269,4 +269,43 @@ fn imports_a_profile_file_of_the_windows_app() {
     }
     data[0x938] = 4;
     assert!(Profile::from_windows(&data).is_err());
+}
+
+#[test]
+fn exports_a_profile_file_for_the_windows_app() {
+    let folder = std::env::temp_dir().join(format!("tanto-profile-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("Profil1.pro");
+    let mut original = include_bytes!("data/windows.pro").to_vec();
+    let mut profile = Profile::from_windows(&original).unwrap();
+    assert!(export_windows_profile(&profile, &path).unwrap().is_empty());
+    // The same bytes, apart from where the Windows app had each macro in its own list.
+    for slot in [3, 6, 7] {
+        let start = 0x9a0 + slot * 0x4f8 + 0x430;
+        original[start..start + 4].fill(0xff);
+    }
+    assert!(std::fs::read(&path).unwrap() == original);
+
+    // Unset values become those of Main.
+    let mut main = Profile::main();
+    main.advanced.lift_off_mm = Some(1);
+    for exported in [Profile::default(), Profile::main()] {
+        assert!(export_windows_profile(&exported, &path).unwrap().is_empty());
+        assert_eq!(Profile::load(&path).unwrap(), main);
+    }
+
+    profile.macros[1].name = "A name with more than 20 characters".into();
+    profile.macro_bindings = [const { None }; 6];
+    profile.macro_bindings[3] = Some(profile.macros[1].name.clone());
+    profile.forward_action = Some(TEMPORARY_DPI);
+    profile.temporary_dpi[4] = Some(400);
+    let lost = export_windows_profile(&profile, &path).unwrap();
+    assert_eq!(lost.len(), 3, "{lost:?}");
+    let read = Profile::load(&path).unwrap();
+    assert_eq!(read.forward_action, Some(TEMPORARY_DPI));
+    assert_eq!(read.macros.len(), 1);
+    assert_eq!(read.macros[0].name, "A name with more tha");
+
+    assert!(export_windows_profile(&profile, &folder.join("a.json")).is_err());
+    std::fs::remove_dir_all(folder).unwrap();
 }

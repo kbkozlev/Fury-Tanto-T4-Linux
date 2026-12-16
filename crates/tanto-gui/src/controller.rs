@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{
     CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, TEMPORARY_DPI,
-    WINDOWS_MACRO_NAME_LIMIT, export_windows_macro, import_windows_macro,
+    WINDOWS_MACRO_NAME_LIMIT, export_windows_macro, export_windows_profile, import_windows_macro,
 };
 use tanto_driver::protocol::{Updates, check_macro, prepare_block};
 use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
@@ -68,6 +68,8 @@ mod ffi {
         fn load_profile(self: Pin<&mut Editor>, url: &QUrl) -> QString;
         #[qinvokable]
         fn save_profile(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QUrl;
+        #[qinvokable]
+        fn export_profile(self: Pin<&mut Editor>, url: &QUrl, data: &QString);
         #[qinvokable]
         fn rename_profile(self: Pin<&mut Editor>, url: &QUrl, name: &QString) -> QUrl;
         #[qinvokable]
@@ -586,6 +588,15 @@ impl ffi::Editor {
                 QUrl::default()
             }
         }
+    }
+
+    fn export_profile(self: Pin<&mut Self>, url: &QUrl, data: &QString) {
+        let result = local_path(url).and_then(|path| {
+            let path = with_extension(path, "pro")?;
+            let lost = export_windows_profile(&decode(data)?, &path)?;
+            Ok([vec!["Profile exported.".into()], lost].concat().join(" "))
+        });
+        self.set_status(QString::from(&result.unwrap_or_else(|error| error)));
     }
 
     fn remember_profile(mut self: Pin<&mut Self>, path: &std::path::Path, status: &str) {

@@ -150,6 +150,11 @@ usages, named after the US keyboard layout:
   and `.macro` files. Older profiles with an eighth stage keep stages 1–7.
   If the removed stage was active, the first enabled stage is selected, or
   the selection is cleared if none are enabled.
+- **Export for Windows…** in the profile menu saves the current settings as a `.pro`
+  file for the Windows app. Keep saving your profiles as JSON as well, because `.pro`
+  cannot hold everything: the temporary DPI is always 150 there, only macros that a
+  button uses are included, and their names are cut after 20 characters. The app says
+  when one of these applies.
 
 ## Connections
 
@@ -179,6 +184,7 @@ For scripting, run `tantoctl --help` or use dry-run commands without hardware:
 tantoctl profile main main.json
 tantoctl profile preview main.json
 tantoctl profile import windows.pro imported.json
+tantoctl profile export main.json windows.pro
 tantoctl polling 500 --dry-run
 tantoctl dpi-stage 3 main.json --dry-run
 ```

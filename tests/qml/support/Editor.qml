@@ -154,6 +154,13 @@ QtObject {
         profileRemoved(url)
     }
 
+    function exportProfile(url, data) {
+        exports = exports.concat({
+            url: url.toString(),
+            polling: JSON.parse(data).polling_hz
+        })
+    }
+
     function exportMacro(url, data, index) {
         exports = exports.concat({
             url: url.toString(),

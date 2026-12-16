@@ -47,6 +47,23 @@ AppTest {
         compare(JSON.parse(editor.files[games]).polling_hz, 500)
     }
 
+    // The export holds the settings as they are now. It does not replace saving them.
+    function test_export_for_windows() {
+        click("polling500")
+        sentWrites()
+        click("profilePicker")
+        click("exportProfileButton")
+        compare(editor.pickers, ["export-profile"])
+        editor.filePicked("export-profile", "file:///tmp/a.pro")
+        compare(editor.exports, [{
+                url: "file:///tmp/a.pro",
+                polling: 500
+            }])
+        compare(app.dirty, true)
+        compare(app.profileName, "Main")
+        verifyNothingSent()
+    }
+
     function test_unsaved_edits_are_not_lost_silently() {
         addGames()
         click("polling250")

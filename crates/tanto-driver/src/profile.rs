@@ -16,6 +16,50 @@ pub const DPI_STAGE_COUNT: usize = 7;
 const LEGACY_DPI_STAGE_COUNT: usize = DPI_STAGE_COUNT + 1;
 /// Where a `.pro` file of the Windows app keeps each button.
 const WINDOWS_BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
+const WINDOWS_BUTTON_START: usize = 0x9a0;
+const WINDOWS_BUTTON_SIZE: usize = 0x4f8;
+/// The actions of a new profile in the Windows app. It also keeps slots that this
+/// mouse has no button for.
+const WINDOWS_BUTTON_ACTIONS: [u8; 18] = [
+    1, 2, 3, 6, 0x79, 6, 4, 5, 0x79, 0, 0, 0, 0, 0, 0, 0, 0x0c, 0x0b,
+];
+/// Values of a new profile in the Windows app that this driver has no setting for:
+/// the second list of DPI stages, colors and others that are unknown.
+const WINDOWS_OTHER_SETTINGS: [(usize, u32); 32] = [
+    (0x898, 0x1a4),
+    (0x89c, 3),
+    (0x8a4, 6),
+    (0x8e4, 16),
+    (0x8e8, 32),
+    (0x8ec, 48),
+    (0x8f0, 64),
+    (0x8f4, 96),
+    (0x8f8, 144),
+    (0x8fc, 220),
+    (0x924, 8),
+    (0x928, 6),
+    (0x948, 1),
+    (0x950, 3),
+    (0x954, 1),
+    (0x95c, 0xff0000),
+    (0x960, 0xff),
+    (0x964, 0xff00),
+    (0x968, 0xff0000),
+    (0x96c, 0xffff00),
+    (0x970, 0xffff),
+    (0x974, 0xff00ff),
+    (0x978, 0xffffff),
+    (0x97c, 0xffffff),
+    (0x980, 0xff),
+    (0x984, 0xff00),
+    (0x988, 0xff0000),
+    (0x98c, 0xff00ff),
+    (0x990, 0xffff),
+    (0x994, 0xffffff),
+    (0x998, 0xffffff),
+    (0x99c, 0x80ff),
+];
+const WINDOWS_PROFILE_NAME_LIMIT: usize = 30;
 const WINDOWS_POLLING_RATES: [u16; 4] = [125, 250, 500, 1000];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -460,23 +504,178 @@ pub fn export_windows_macro(entry: &Macro, path: &Path) -> Result<(), String> {
     }
     entry.validate()?;
     let mut data = [0; WINDOWS_MACRO_SIZE];
-    let mut name = Vec::new();
-    for character in entry.name.trim().chars() {
-        if name.len() + character.len_utf16() > WINDOWS_MACRO_NAME_LIMIT {
+    write_windows_name(&mut data, &entry.name, WINDOWS_MACRO_NAME_LIMIT);
+    write_word(&mut data, 0x34, entry.events.len() as u32);
+    write_windows_events(&mut data[0x38..], &entry.events);
+    write_atomic(path, &data).map_err(|error| error.to_string())
+}
+
+/// Write a `.pro` file for the Windows app. Unset values become those of Main, as when
+/// sending a profile to the mouse. Returns what the file cannot hold, for the user.
+pub fn export_windows_profile(profile: &Profile, path: &Path) -> Result<Vec<String>, String> {
+    if !has_extension(path, "pro") {
+        return Err("Export the profile as .pro.".into());
+    }
+    profile.validate()?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    write_atomic(path, &windows_profile(profile, &name)).map_err(|error| error.to_string())?;
+    Ok(lost_in_windows(profile))
+}
+
+fn windows_profile(profile: &Profile, name: &str) -> Vec<u8> {
+    let main = Profile::main();
+    let mut data = vec![0; WINDOWS_PROFILE_SIZE];
+    write_windows_name(&mut data, name, WINDOWS_PROFILE_NAME_LIMIT);
+    for (offset, value) in WINDOWS_OTHER_SETTINGS {
+        write_word(&mut data, offset, value);
+    }
+    let stages = if profile.stages.iter().any(|stage| stage.dpi.is_some()) {
+        &profile.stages
+    } else {
+        &main.stages
+    };
+    for (index, stage) in stages.iter().enumerate() {
+        let code = stage.dpi.or(main.stages[index].dpi).and_then(dpi_index);
+        write_word(
+            &mut data,
+            0x8c4 + 4 * index,
+            code.map_or(0, |code| code as u32 + 1),
+        );
+        write_word(&mut data, 0x904 + 4 * index, stage.enabled.into());
+    }
+    let word = |value: Option<u16>, default: Option<u16>| value.or(default).map_or(0, u32::from);
+    let flag = |value: Option<bool>, default: Option<bool>| value.or(default).map_or(0, u32::from);
+    let (advanced, defaults) = (&profile.advanced, &main.advanced);
+    let stage = profile.active_stage.or(main.active_stage).unwrap_or(1);
+    let polling_hz = profile.polling_hz.or(main.polling_hz);
+    let polling_rate = WINDOWS_POLLING_RATES
+        .iter()
+        .position(|&rate| Some(rate) == polling_hz)
+        .expect("validated polling rate");
+    for (offset, value) in [
+        (0x8b4, word(advanced.lift_off_mm, Some(1)) - 1),
+        (
+            0x92c,
+            word(advanced.hibernation_minutes, defaults.hibernation_minutes),
+        ),
+        (
+            0x930,
+            word(advanced.sleep_seconds, defaults.sleep_seconds) / 30,
+        ),
+        (0x934, u32::from(stage) - 1),
+        (0x938, polling_rate as u32),
+        (
+            0x940,
+            flag(advanced.ripple_control, defaults.ripple_control),
+        ),
+        (
+            0x944,
+            flag(advanced.angle_snapping, defaults.angle_snapping),
+        ),
+        (0x958, word(advanced.debounce_ms, defaults.debounce_ms) / 2),
+    ] {
+        write_word(&mut data, offset, value);
+    }
+
+    let records = data[WINDOWS_BUTTON_START..].chunks_exact_mut(WINDOWS_BUTTON_SIZE);
+    for (slot, (record, action)) in records.zip(WINDOWS_BUTTON_ACTIONS).enumerate() {
+        record[0] = slot as u8;
+        record[1] = action;
+        // Unused settings for repeated click, then the positions of the macro and the
+        // shortcut in the lists of the Windows app. The positions are unknown here.
+        record[8..10].copy_from_slice(&[50, 2]);
+        record[0x430..0x438].fill(0xff);
+    }
+    let actions = profile
+        .button_actions()
+        .into_iter()
+        .zip(main.button_actions());
+    for (index, (action, default)) in actions.enumerate() {
+        let start = WINDOWS_BUTTON_START + WINDOWS_BUTTON_SLOTS[index] * WINDOWS_BUTTON_SIZE;
+        let record = &mut data[start..start + WINDOWS_BUTTON_SIZE];
+        record[1] = action.or(default).unwrap_or_default();
+        if let Some(shortcut) = profile.shortcuts[index] {
+            record[3] = shortcut.key;
+            record[7] = shortcut.modifiers;
+        }
+        let binding = profile.macro_bindings[index].as_ref();
+        let Some(entry) =
+            binding.and_then(|name| profile.macros.iter().find(|entry| entry.name == *name))
+        else {
+            continue;
+        };
+        let (mode, count) = match profile.macro_repeats[index] {
+            MacroRepeat::Times(count) => (0, count),
+            MacroRepeat::UntilPressed => (1, 1),
+            MacroRepeat::WhileHeld => (2, 1),
+        };
+        record[0xc] = mode;
+        write_windows_name(
+            &mut record[0x10..0x40],
+            &entry.name,
+            WINDOWS_MACRO_NAME_LIMIT,
+        );
+        write_word(record, 0x40, count.into());
+        write_word(record, 0x44, entry.events.len() as u32);
+        write_windows_events(&mut record[0x440..], &entry.events);
+    }
+    data
+}
+
+fn lost_in_windows(profile: &Profile) -> Vec<String> {
+    let mut lost = Vec::new();
+    if profile
+        .temporary_dpi
+        .iter()
+        .flatten()
+        .any(|&dpi| dpi != WINDOWS_TEMPORARY_DPI)
+    {
+        lost.push(format!(
+            "The temporary DPI is always {WINDOWS_TEMPORARY_DPI} in the Windows app."
+        ));
+    }
+    let (used, unused): (Vec<_>, Vec<_>) = profile
+        .macros
+        .iter()
+        .partition(|entry| profile.macro_bindings.contains(&Some(entry.name.clone())));
+    if !unused.is_empty() {
+        lost.push("Macros that no button uses are not in the file.".into());
+    }
+    if used
+        .iter()
+        .any(|entry| entry.name.encode_utf16().count() > WINDOWS_MACRO_NAME_LIMIT)
+    {
+        lost.push(format!(
+            "Macro names were shortened to {WINDOWS_MACRO_NAME_LIMIT} characters."
+        ));
+    }
+    lost
+}
+
+fn write_word(data: &mut [u8], offset: usize, value: u32) {
+    data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+/// Write the start of a name that is too long.
+fn write_windows_name(data: &mut [u8], name: &str, limit: usize) {
+    let mut units = Vec::new();
+    for character in name.trim().chars() {
+        if units.len() + character.len_utf16() > limit {
             break;
         }
-        name.extend_from_slice(character.encode_utf16(&mut [0; 2]));
+        units.extend_from_slice(character.encode_utf16(&mut [0; 2]));
     }
-    for (target, unit) in data.chunks_exact_mut(2).zip(name) {
+    for (target, unit) in data.chunks_exact_mut(2).zip(units) {
         target.copy_from_slice(&unit.to_le_bytes());
     }
-    data[0x34] = entry.events.len() as u8;
-    for (target, event) in data[0x38..].chunks_exact_mut(4).zip(&entry.events) {
+}
+
+fn write_windows_events(data: &mut [u8], events: &[MacroEvent]) {
+    for (target, event) in data.chunks_exact_mut(4).zip(events) {
         target[0] = event.code;
         target[1] = if event.pressed { 1 } else { 2 };
         target[2..].copy_from_slice(&event.delay_ms.to_le_bytes());
     }
-    write_atomic(path, &data).map_err(|error| error.to_string())
 }
 
 pub(crate) fn dpi_index(dpi: u16) -> Option<usize> {

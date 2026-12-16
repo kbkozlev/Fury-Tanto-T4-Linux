@@ -26,6 +26,7 @@ pub enum Picker {
     AddFolder,
     ImportMacro,
     ExportMacro,
+    ExportProfile,
 }
 
 impl Picker {
@@ -36,6 +37,7 @@ impl Picker {
             "folder" => Some(Self::AddFolder),
             "macro" => Some(Self::ImportMacro),
             "export-macro" => Some(Self::ExportMacro),
+            "export-profile" => Some(Self::ExportProfile),
             _ => None,
         }
     }
@@ -47,6 +49,7 @@ impl Picker {
             Self::AddFolder => "folder",
             Self::ImportMacro => "macro",
             Self::ExportMacro => "export-macro",
+            Self::ExportProfile => "export-profile",
         }
     }
 
@@ -76,6 +79,11 @@ impl Picker {
                 "--getsavefilename",
                 "Export Windows macro",
                 Some("Windows macros (*.macro *.MACRO)"),
+            ),
+            Self::ExportProfile => (
+                "--getsavefilename",
+                "Export Windows profile",
+                Some("Windows profiles (*.pro *.PRO)"),
             ),
         };
 

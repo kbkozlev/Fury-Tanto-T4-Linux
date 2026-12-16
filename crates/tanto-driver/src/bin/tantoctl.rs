@@ -2,13 +2,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 use tanto_driver::linux::{Device, UsbMode, discover_bluetooth, discover_usb};
-use tanto_driver::profile::Profile;
+use tanto_driver::profile::{Profile, export_windows_profile};
 use tanto_driver::protocol::{PreparedProfile, dpi_stage_report, polling_report};
 
 const USAGE: &str = "tantoctl --version
 tantoctl info
 tantoctl profile main [FILE.json]
 tantoctl profile import FILE.pro FILE.json
+tantoctl profile export FILE.json FILE.pro
 tantoctl profile preview FILE.json
 tantoctl profile apply FILE.json --device DEVICE --apply
 tantoctl polling RATE --dry-run
@@ -47,6 +48,12 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         ["profile", "main", path] => Profile::main().save(Path::new(path))?,
         ["profile", "import", source, path] => {
             Profile::load(Path::new(source))?.save(Path::new(path))?
+        }
+        ["profile", "export", source, path] => {
+            let profile = Profile::load(Path::new(source))?;
+            for lost in export_windows_profile(&profile, Path::new(path))? {
+                println!("{lost}");
+            }
         }
         ["profile", "preview", path] => {
             let profile = prepare_file(path)?;

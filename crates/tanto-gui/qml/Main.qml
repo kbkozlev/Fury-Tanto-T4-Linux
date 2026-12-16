@@ -497,6 +497,8 @@ ApplicationWindow {
             } else if (kind === "macro") {
                 if (window.loadLocal(importMacro(file, window.serialise()), window.profileName, true))
                     window.selectMacro(window.profile.macros.length - 1)
+            } else if (kind === "export-profile") {
+                exportProfile(file, window.serialise())
             } else if (kind === "export-macro") {
                 exportMacro(file, window.serialise(), window.macroIndex)
             }
