@@ -1,3 +1,15 @@
+fury-tanto-t4 (1.3.0) trixie; urgency=medium
+
+  * Play macros from the mouse on all three connections.
+  * Create macros as a list of steps, by recording them or as code.
+  * Show the battery level and whether the mouse is charging.
+  * Notice when the cable, receiver or Bluetooth connection changes.
+  * Rename profiles in the app.
+  * Show the app version in an About window.
+  * Send settings again when the mouse does not confirm them.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Wed, 16 Dec 2026 12:36:27 +0200
+
 fury-tanto-t4 (1.2.0) trixie; urgency=medium
 
   * Configure DPI, power and buttons over Bluetooth.
