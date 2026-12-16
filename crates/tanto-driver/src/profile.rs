@@ -14,6 +14,7 @@ pub const DPI_STAGE_COUNT: usize = 7;
 const LEGACY_DPI_STAGE_COUNT: usize = DPI_STAGE_COUNT + 1;
 /// Where a `.pro` file of the Windows app keeps each button.
 const WINDOWS_BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 3, 6, 7];
+const WINDOWS_POLLING_RATES: [u16; 4] = [125, 250, 500, 1000];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DpiStage {
@@ -369,6 +370,9 @@ impl Profile {
         if lod > 1 || ripple > 1 || angle > 1 {
             return Err("The .pro file does not match the v1.1 advanced settings layout.".into());
         }
+        let polling_rate = WINDOWS_POLLING_RATES.get(word(0x938) as usize);
+        profile.polling_hz =
+            Some(*polling_rate.ok_or("The .pro file has an invalid polling rate.")?);
         profile.advanced = Advanced {
             hibernation_minutes: scaled_word(word(0x92c), 1)?,
             sleep_seconds: scaled_word(word(0x930), 30)?,
@@ -397,7 +401,7 @@ impl Profile {
             }
             let events = windows_events(&data[base + 0x440..], count.into())?;
             let fallback = format!("{} macro", crate::BUTTON_NAMES[index]);
-            let original = windows_name(&data[base + 0x10..base + 0x28], &fallback);
+            let original = windows_name(&data[base + 0x10..base + 0x40], &fallback);
             let mut name = original.clone();
             let mut suffix = 2;
             loop {
@@ -493,17 +497,18 @@ fn scaled_word(word: u32, scale: u16) -> Result<Option<u16>, String> {
     Ok((value != 0).then_some(value))
 }
 
+/// Names are UTF-16 text that ends at the first zero character.
 fn windows_name(bytes: &[u8], fallback: &str) -> String {
-    let end = bytes
-        .iter()
-        .position(|&byte| byte == 0)
-        .unwrap_or(bytes.len());
-    std::str::from_utf8(&bytes[..end])
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    String::from_utf16(&units)
         .ok()
-        .map(str::trim)
+        .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or(fallback)
-        .into()
+        .unwrap_or_else(|| fallback.into())
 }
 
 fn windows_events(bytes: &[u8], count: u32) -> Result<Vec<MacroEvent>, String> {
