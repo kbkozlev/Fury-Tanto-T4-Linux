@@ -48,10 +48,10 @@ impl ProfileLibrary {
             }
         }
         let mut paths: Vec<_> = paths.into_iter().filter(|path| path.is_file()).collect();
-        paths.sort_by(|left, right| {
-            left.file_name()
-                .cmp(&right.file_name())
-                .then_with(|| left.cmp(right))
+        // The app shows every name with a capital letter, so ignore case here.
+        paths.sort_by_cached_key(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            (name.to_lowercase(), path.clone())
         });
         paths
     }
@@ -85,11 +85,67 @@ impl ProfileLibrary {
         Ok(())
     }
 
+    /// Rename a listed profile's file, keeping its folder and file type.
+    pub fn rename(&mut self, path: &Path, name: &str) -> Result<PathBuf, String> {
+        if !self.entries().iter().any(|entry| entry == path) {
+            return Err("This file is no longer in the profile list.".into());
+        }
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("json");
+        let mut name = name.trim();
+        // Accept a name typed with the file type.
+        if let Some((stem, typed)) = name.rsplit_once('.') {
+            if typed.eq_ignore_ascii_case(extension) {
+                name = stem.trim_end();
+            }
+        }
+        if name.is_empty() || name.starts_with('.') || name.contains(['/', '\0']) {
+            return Err("Enter a name without “/” that does not start with a dot.".into());
+        }
+        let target = path.with_file_name(format!("{name}.{extension}"));
+        if target == path {
+            return Ok(target);
+        }
+        move_without_replacing(path, &target).map_err(|error| {
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                "A profile with this name already exists in the folder.".to_owned()
+            } else {
+                format!("Could not rename the profile: {error}")
+            }
+        })?;
+
+        self.session_paths.remove(path);
+        if let Some(root) = &self.root {
+            for (link, linked) in linked_paths(&root.join("bookmarks")) {
+                if linked == path {
+                    // A link that stays behind points nowhere and is not listed.
+                    let _ = fs::remove_file(link);
+                }
+            }
+        }
+        // The file is renamed already. If this fails, it is listed for this session.
+        let _ = self.remember(&target);
+        Ok(target)
+    }
+
     pub fn find_profiles(folder: &Path) -> io::Result<Vec<PathBuf>> {
         Ok(profile_files(folder)?
             .into_iter()
             .filter(|file| Profile::load(file).is_ok())
             .collect())
+    }
+}
+
+/// `fs::rename` would replace an existing file. Creating a link never does.
+fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::hard_link(from, to) {
+        Ok(()) => fs::remove_file(from),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(error),
+        // Some file systems, such as FAT, have no links.
+        Err(_) if to.symlink_metadata().is_ok() => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(_) => fs::rename(from, to),
     }
 }
 
@@ -188,6 +244,65 @@ mod tests {
         );
         fs::remove_file(external_profile).unwrap();
         assert_eq!(restarted.entries(), [internal_profile]);
+        fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn renames_a_profile_without_replacing_files() {
+        let scratch =
+            std::env::temp_dir().join(format!("tanto-profile-rename-{}", std::process::id()));
+        fs::create_dir_all(&scratch).unwrap();
+        let data = scratch.join("data");
+        let mut library = ProfileLibrary {
+            root: Some(data.clone()),
+            session_paths: BTreeSet::new(),
+        };
+        let internal = library.picker_folder().join("Daily.json");
+        Profile::main().save(&internal).unwrap();
+        let external = scratch.join("Game.PRO");
+        fs::write(&external, "external").unwrap();
+        library.remember(&external).unwrap();
+
+        // The folder and the file type stay, and the list survives a restart.
+        let renamed = library.rename(&external, " Work 1.5 ").unwrap();
+        assert_eq!(renamed, scratch.join("Work 1.5.PRO"));
+        assert_eq!(fs::read_to_string(&renamed).unwrap(), "external");
+        let daily = library.rename(&internal, "Home.json").unwrap();
+        assert_eq!(daily, internal.with_file_name("Home.json"));
+        let restarted = ProfileLibrary {
+            root: Some(data.clone()),
+            session_paths: BTreeSet::new(),
+        };
+        assert_eq!(restarted.entries(), [daily.clone(), renamed.clone()]);
+        assert_eq!(linked_paths(&data.join("bookmarks")).count(), 2);
+
+        // Another file is never replaced, also when it is not in the list.
+        let other = daily.with_file_name("Other.json");
+        fs::write(&other, "other").unwrap();
+        library.hide(&other).unwrap();
+        assert!(library.rename(&daily, "Other").is_err());
+        assert_eq!(fs::read_to_string(&other).unwrap(), "other");
+        for name in ["", "  ", ".json", ".hidden", "../Home", "a/b"] {
+            assert!(library.rename(&daily, name).is_err(), "{name:?}");
+        }
+        assert!(library.rename(&internal, "Gone").is_err());
+        assert!(library.rename(&other, "Hidden").is_err());
+        assert_eq!(library.rename(&daily, "Home").unwrap(), daily);
+        assert!(daily.is_file() && renamed.is_file());
+
+        // The order ignores case: "alpha" comes before "Home" and "Work".
+        let lower = daily.with_file_name("alpha.json");
+        fs::write(&lower, "lower").unwrap();
+        assert_eq!(
+            library.entries(),
+            [lower.clone(), daily.clone(), renamed.clone()]
+        );
+        fs::remove_file(lower).unwrap();
+
+        // A name that was hidden before is listed again.
+        fs::remove_file(&other).unwrap();
+        let reused = library.rename(&daily, "Other").unwrap();
+        assert_eq!(library.entries(), [reused, renamed]);
         fs::remove_dir_all(scratch).unwrap();
     }
 }

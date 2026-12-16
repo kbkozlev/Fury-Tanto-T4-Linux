@@ -162,8 +162,8 @@ The lift-off value is at `0x8b4`.
 
 - The app sends `0a 0a 01 fe 01 fe 00 00 00 00` and then all settings reports,
   probably for its Reset button.
-- The app contains hidden controls for lighting, DPI stage colours, motion sync,
-  wake on move and switching profiles with a button. Whether this mouse supports
-  any of them is unknown.
+- The app contains a hidden control for motion sync. Whether this mouse supports it
+  is unknown. Its other hidden controls do not apply: the mouse has no lights and no
+  button for switching profiles, and it already wakes up when moved.
 - The meaning of the last byte of the temporary DPI action, and of bytes 4–6 of
   the macro report.

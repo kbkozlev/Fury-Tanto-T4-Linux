@@ -117,6 +117,20 @@ QtObject {
         return url
     }
 
+    function renameProfile(url, name) {
+        const target = url.toString().replace(/[^/]+$/, name + ".json")
+        if (files[target] !== undefined) {
+            status = "A profile with this name already exists in the folder."
+            return ""
+        }
+        const renamed = Object.assign({}, files)
+        renamed[target] = renamed[url]
+        delete renamed[url]
+        files = renamed
+        refreshProfiles()
+        return target
+    }
+
     function removeProfile(url, trash) {
         removals = removals.concat({
             url: url.toString(),

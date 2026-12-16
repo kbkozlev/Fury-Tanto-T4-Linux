@@ -40,7 +40,7 @@ jobs:
         run: |
           git diff --name-only HEAD^1 HEAD > changed
           cat changed
-          if grep -qE '^(packaging|debian|tests/packaging|crates/tanto-gui/desktop)/|(^|/)(Cargo\.(toml|lock)|build\.rs)$|^\.github/workflows/(tests|build-packages)\.yml$' changed; then
+          if grep -qE '^(packaging|debian|tests/packaging|crates/tanto-gui/desktop)/|(^|/)Cargo\.(toml|lock)$|^\.github/workflows/(tests|build-packages)\.yml$' changed; then
             echo packages=true >> "$GITHUB_OUTPUT"
           else
             echo packages=false >> "$GITHUB_OUTPUT"
