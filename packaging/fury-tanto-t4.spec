@@ -53,7 +53,7 @@ fi
 
 %files
 %license LICENSE
-%doc README.md
+%doc README.md docs/user-guide.md
 %{_bindir}/tanto-gui
 %{_bindir}/tantoctl
 %{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop

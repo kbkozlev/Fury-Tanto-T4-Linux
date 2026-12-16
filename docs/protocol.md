@@ -23,7 +23,7 @@ The Windows app was studied without running it, from the
 | 2.4 GHz receiver | `1d57:3006` | Feature Reports on interface 2 |
 | Bluetooth | `045e:0040` | GATT characteristic `0xfee3` |
 
-There is no known way to read the stored settings back in any mode.
+No way to read the stored settings back has been found yet.
 
 ## Settings reports
 
@@ -54,9 +54,9 @@ tables of DPI and action codes are in
 | 16–22 | 1 for a stage above 10,000 DPI, otherwise 0 |
 | 24 | Stage to switch to, 1–7 |
 
-A DPI write always switches the mouse to the stage in byte 24 (**tested**). There
-is no lift-off setting: the app never sends its lift-off value, and Fury's
-specification says that the distance cannot be changed.
+A DPI write always switches the mouse to the stage in byte 24 (**tested**). The
+app shows a lift-off setting but never sends it, and Fury's specification says
+that the distance cannot be changed. Byte 49 is always 1 in the app.
 
 ### Power, `0x05`
 
@@ -135,9 +135,10 @@ the mouse confirms it.
 | `0xfee3` | Write. Takes the same bytes as over USB, report ID included |
 | `0xfee4` | Notify. Sends the same messages as over USB, without the leading `03` |
 
-Both belong to service `0xfee0`. DPI, power and button reports work (**tested**).
-The Windows app does not send the polling report over Bluetooth, so this driver
-does not either. The mouse sends its battery level about every five seconds. Its
+Both belong to service `0xfee0`, which also has `0xfee1` (read), `0xfee2` (write
+without response) and `0xfee5` (indicate). Their use is unknown. DPI, power and button reports work (**tested**).
+The Windows app does not send the polling report over Bluetooth. Whether the mouse
+would accept it has not been tried, so this driver leaves it out for now. The mouse sends its battery level about every five seconds. Its
 Bluetooth HID descriptor has no Feature Reports, so hidraw cannot configure it.
 
 ## Files of the Windows app
@@ -161,5 +162,8 @@ The lift-off value is at `0x8b4`.
 
 - The app sends `0a 0a 01 fe 01 fe 00 00 00 00` and then all settings reports,
   probably for its Reset button.
+- The app contains hidden controls for lighting, DPI stage colours, motion sync,
+  wake on move and switching profiles with a button. Whether this mouse supports
+  any of them is unknown.
 - The meaning of the last byte of the temporary DPI action, and of bytes 4–6 of
   the macro report.
