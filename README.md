@@ -12,6 +12,7 @@ The button action menu, with the power and sensor settings open:
 ## Features
 
 - Seven DPI stages from 50 to 12,000 DPI, with the mouse's current stage shown live
+- Battery level and charging state, over USB, the 2.4 GHz receiver and Bluetooth
 - Button assignments: clicks, scrolling, media keys, ready-made and custom shortcuts
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
 - Profiles, with import of the Windows app's `.pro` and `.macro` files

@@ -3,7 +3,7 @@
 //! The mouse takes the same reports as over USB, on a vendor GATT characteristic.
 //! It also has a firmware update service (`f000ffc0-…`); nothing here may use it.
 use super::{ApplyError, ReportFailure, send_reports};
-use crate::protocol::{Report, decode_wired_dpi_stage, decode_write_receipt};
+use crate::protocol::{Report, Updates, decode_wired_dpi_stage, decode_write_receipt};
 use std::collections::HashMap;
 use std::io;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
@@ -322,11 +322,11 @@ impl Session {
         ))
     }
 
-    /// The last DPI stage reported since the previous call, without blocking.
-    pub(super) fn latest_stage(&self) -> io::Result<Option<u8>> {
-        let mut latest = None;
+    /// What the mouse reported since the previous call, without blocking.
+    pub(super) fn latest(&self) -> io::Result<Updates> {
+        let mut latest = Updates::default();
         while let Some(message) = self.try_next()? {
-            latest = decode_wired_dpi_stage(&message).or(latest);
+            latest.read(&message);
         }
         Ok(latest)
     }

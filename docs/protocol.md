@@ -117,8 +117,8 @@ last part and tries up to 10 times.
 | --- | --- | --- |
 | `03 10 10 stage 00` | The DPI stage changed | Tested |
 | `03 10 50 status id` | Receipt for the report with this ID, status 0 is success | Tested |
-| `03 10 40 state percent` | Battery. State 2 is full and 3 is charging. Sent every two seconds over USB and every five over Bluetooth | Tested over USB and Bluetooth, except state 2 |
-| `03 10 20 rate` | The polling rate changed. Not sent over USB when the computer changes the rate | App |
+| `03 10 40 state percent` | Battery. State 1 is not charging, 2 is full and 3 is charging. Sent without being asked for every two seconds over USB, two to four over the receiver and five over Bluetooth | Tested, except state 2 |
+| `03 10 20 rate` | The polling rate changed. Not sent over USB or the receiver when the computer changes the rate | App |
 
 A receipt only says that the mouse accepted the report.
 

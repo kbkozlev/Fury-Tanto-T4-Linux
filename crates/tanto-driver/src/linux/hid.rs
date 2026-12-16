@@ -1,5 +1,5 @@
 use crate::protocol::{
-    LIMITED_RECEIVER_FEATURE_LENGTHS, PreparedProfile, Report, WIRED_FEATURE_LENGTHS,
+    LIMITED_RECEIVER_FEATURE_LENGTHS, PreparedProfile, Report, Updates, WIRED_FEATURE_LENGTHS,
     decode_wired_dpi_stage, decode_write_receipt,
 };
 use nix::fcntl::{Flock, FlockArg};
@@ -541,34 +541,31 @@ pub(super) fn send_reports(
     Ok(())
 }
 
-/// A separate nonblocking, read-only handle for passive DPI-stage notifications.
-pub(super) struct UsbDpiMonitor(File);
+/// A separate nonblocking, read-only handle for messages from the mouse.
+pub(super) struct UsbMonitor(File);
 
-impl UsbDpiMonitor {
+impl UsbMonitor {
     pub(super) fn open(device: &UsbDevice) -> io::Result<Self> {
         let file = device.configuration_target()?.open(device.mode, false)?;
         Ok(Self(file))
     }
 
-    fn read_stage(&mut self) -> io::Result<Option<u8>> {
-        let mut buffer = [0; 64];
-        let len = self.0.read(&mut buffer)?;
+    fn read_message<'a>(&mut self, buffer: &'a mut [u8; 64]) -> io::Result<&'a [u8]> {
+        let len = self.0.read(buffer)?;
         if len == 0 {
             return Err(io::Error::other("Tanto USB device disconnected."));
         }
-        // The wired event format is known. Recognize only those same bytes
-        // on the receiver, which also advertises the five-byte input report.
-        Ok(decode_wired_dpi_stage(&buffer[..len]))
+        Ok(&buffer[..len])
     }
 
     /// Drain queued notifications without blocking. Unrelated input is ignored.
-    pub(super) fn latest_stage(&mut self) -> io::Result<Option<u8>> {
-        let mut latest = None;
+    pub(super) fn latest(&mut self) -> io::Result<Updates> {
+        let mut latest = Updates::default();
+        let mut buffer = [0; 64];
         // Bound each pass so an active input stream cannot starve the GUI.
         for _ in 0..64 {
-            match self.read_stage() {
-                Ok(Some(stage)) => latest = Some(stage),
-                Ok(None) => {}
+            match self.read_message(&mut buffer) {
+                Ok(message) => latest.read(message),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => return Err(error),
@@ -584,7 +581,8 @@ pub(super) fn watch_dpi(
     duration: Duration,
     mut stage_changed: impl FnMut(u8),
 ) -> io::Result<()> {
-    let mut monitor = UsbDpiMonitor::open(device)?;
+    let mut monitor = UsbMonitor::open(device)?;
+    let mut buffer = [0; 64];
     let start = Instant::now();
     loop {
         let remaining = duration.saturating_sub(start.elapsed());
@@ -603,9 +601,12 @@ pub(super) fn watch_dpi(
         if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
             return Err(io::Error::other("Tanto USB device disconnected."));
         }
-        match monitor.read_stage() {
-            Ok(Some(stage)) => stage_changed(stage),
-            Ok(None) => {}
+        match monitor.read_message(&mut buffer) {
+            Ok(message) => {
+                if let Some(stage) = decode_wired_dpi_stage(message) {
+                    stage_changed(stage);
+                }
+            }
             Err(error)
                 if matches!(
                     error.kind(),
@@ -620,6 +621,7 @@ pub(super) fn watch_dpi(
 mod tests {
     use super::*;
     use crate::profile::Profile;
+    use crate::protocol::Battery;
 
     #[test]
     fn selects_only_the_matching_configuration_interface() {
@@ -712,24 +714,33 @@ mod tests {
     }
 
     #[test]
-    fn dpi_monitor_drains_events_without_blocking_or_guessing_a_stage() {
+    fn monitor_drains_messages_without_blocking_or_guessing() {
         use std::os::fd::OwnedFd;
         use std::os::unix::net::UnixDatagram;
 
         let (reader, writer) = UnixDatagram::pair().unwrap();
         reader.set_nonblocking(true).unwrap();
-        let mut monitor = UsbDpiMonitor(File::from(OwnedFd::from(reader)));
-        assert_eq!(monitor.latest_stage().unwrap(), None);
+        let mut monitor = UsbMonitor(File::from(OwnedFd::from(reader)));
+        assert_eq!(monitor.latest().unwrap(), Updates::default());
         for packet in [
             [3, 0x10, 0x10, 2, 0],
             [3, 0x10, 0x10, 4, 0],
             [3, 0x10, 0x10, 8, 0],
             [3, 0x10, 0x11, 6, 0],
+            [3, 0x10, 0x40, 3, 89],
+            [3, 0x10, 0x40, 1, 98],
         ] {
             writer.send(&packet).unwrap();
         }
-        assert_eq!(monitor.latest_stage().unwrap(), Some(4));
-        assert_eq!(monitor.latest_stage().unwrap(), None);
+        let updates = Updates {
+            stage: Some(4),
+            battery: Some(Battery {
+                percent: 98,
+                charging: false,
+            }),
+        };
+        assert_eq!(monitor.latest().unwrap(), updates);
+        assert_eq!(monitor.latest().unwrap(), Updates::default());
     }
 
     #[test]

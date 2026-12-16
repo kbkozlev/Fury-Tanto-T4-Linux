@@ -53,6 +53,38 @@ pub fn decode_wired_dpi_stage(bytes: &[u8]) -> Option<u8> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+}
+
+/// The mouse sends its battery level every few seconds on every connection.
+pub fn decode_battery(bytes: &[u8]) -> Option<Battery> {
+    match bytes {
+        [0x03, 0x10, 0x40, state, percent @ 0..=100] => Some(Battery {
+            percent: *percent,
+            charging: *state == 3,
+        }),
+        _ => None,
+    }
+}
+
+/// What the mouse reported since the last check. `None` means nothing new.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Updates {
+    pub stage: Option<u8>,
+    pub battery: Option<Battery>,
+}
+
+impl Updates {
+    /// Take over what this message reports. Other messages change nothing.
+    pub fn read(&mut self, message: &[u8]) {
+        self.stage = decode_wired_dpi_stage(message).or(self.stage);
+        self.battery = decode_battery(message).or(self.battery);
+    }
+}
+
 /// Return the settings report ID and firmware status from a receipt.
 pub fn decode_write_receipt(bytes: &[u8]) -> Option<(u8, u8)> {
     match bytes {

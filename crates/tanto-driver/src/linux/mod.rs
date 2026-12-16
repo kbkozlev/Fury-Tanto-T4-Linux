@@ -2,13 +2,13 @@
 mod bluez;
 mod hid;
 
-use crate::protocol::{PreparedProfile, Report, polling_report};
+use crate::protocol::{PreparedProfile, Report, Updates, polling_report};
 use std::io;
 use std::time::Duration;
 
 pub use bluez::{BluetoothDevice, discover_bluetooth};
 pub use hid::{ApplyError, UsbDevice, UsbMode, discover_usb};
-use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbDpiMonitor, send_reports};
+use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, send_reports};
 
 const POLLING_REPORT: u8 = 0x06;
 
@@ -89,27 +89,27 @@ fn bluetooth_reports(prepared: &PreparedProfile) -> Vec<Report> {
         .collect()
 }
 
-/// Nonblocking listener for DPI stage notifications.
-pub struct DpiMonitor(Monitor);
+/// Nonblocking listener for the DPI stage and the battery level.
+pub struct MouseMonitor(Monitor);
 
 enum Monitor {
-    Usb(UsbDpiMonitor),
+    Usb(UsbMonitor),
     Bluetooth(bluez::Session),
 }
 
-impl DpiMonitor {
+impl MouseMonitor {
     pub fn open(device: &Device) -> io::Result<Self> {
         Ok(Self(match device {
-            Device::Usb(device) => Monitor::Usb(UsbDpiMonitor::open(device)?),
+            Device::Usb(device) => Monitor::Usb(UsbMonitor::open(device)?),
             Device::Bluetooth(device) => Monitor::Bluetooth(bluez::Session::open(device)?),
         }))
     }
 
     /// Drain queued notifications without blocking. Unrelated input is ignored.
-    pub fn latest_stage(&mut self) -> io::Result<Option<u8>> {
+    pub fn latest(&mut self) -> io::Result<Updates> {
         match &mut self.0 {
-            Monitor::Usb(monitor) => monitor.latest_stage(),
-            Monitor::Bluetooth(session) => session.latest_stage(),
+            Monitor::Usb(monitor) => monitor.latest(),
+            Monitor::Bluetooth(session) => session.latest(),
         }
     }
 }

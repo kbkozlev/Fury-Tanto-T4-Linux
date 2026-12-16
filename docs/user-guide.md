@@ -86,7 +86,9 @@ guide and for reporting a problem.
   mouse must be paired and connected. The polling rate
   cannot be changed over Bluetooth: the mouse always sends about 133 updates per
   second there, whatever the setting. That control is turned off; use the cable or
-  the receiver for higher rates. The live DPI stage and the battery level are shown for a connected mouse.
+  the receiver for higher rates. The live DPI stage is shown for a connected mouse.
+- The **battery level**, and whether the mouse is charging, are shown next to the
+  selected mouse on every connection. The mouse reports them every few seconds.
 - Fury's specification says that the lift-off distance cannot be adjusted, so
   the app has no setting for it. A value from an imported profile stays in the file but is never sent, and `tantoctl` prints a warning.
 
