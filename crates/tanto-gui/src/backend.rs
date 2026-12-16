@@ -44,6 +44,21 @@ impl Target {
         }
     }
 
+    /// The same for a mouse that comes back on the same connection.
+    fn id(&self) -> String {
+        match self {
+            #[cfg(all(feature = "hardware", target_os = "linux"))]
+            Self::Hardware(linux::Device::Usb(device)) => {
+                format!("{} {}", device.mode, device.port)
+            }
+            #[cfg(all(feature = "hardware", target_os = "linux"))]
+            Self::Hardware(linux::Device::Bluetooth(device)) => {
+                device.id().unwrap_or_default().to_owned()
+            }
+            Self::Demo => self.connection(),
+        }
+    }
+
     fn supports_report(&self, _report_id: u8) -> bool {
         match self {
             Self::Demo => true,
@@ -62,7 +77,7 @@ impl Target {
     }
 
     /// Write one settings block. Its first report gives it its name.
-    pub fn write_block(&self, reports: &[Report]) -> Result<String, String> {
+    pub fn write_block(&self, reports: &[Report]) -> Result<String, WriteError> {
         let name = reports.first().map_or("Nothing", Report::name);
         match self {
             Self::Demo => Ok(format!(
@@ -70,15 +85,26 @@ impl Target {
             )),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
-                device
-                    .apply_reports(reports)
-                    .map_err(|error| error.to_string())?;
+                device.apply_reports(reports).map_err(|error| WriteError {
+                    message: if error.silent {
+                        format!("{error} The settings are sent when it is back.")
+                    } else {
+                        error.to_string()
+                    },
+                    silent: error.silent,
+                })?;
                 Ok(format!(
                     "Device acknowledged: {name}. Stored settings were not read back."
                 ))
             }
         }
     }
+}
+
+pub struct WriteError {
+    pub message: String,
+    /// The mouse sent nothing at all, so it may only be asleep.
+    pub silent: bool,
 }
 
 #[derive(Default)]
@@ -100,6 +126,7 @@ impl Inventory {
             "label": label,
             "writable": target.is_some(),
             "connection": target.as_ref().map(Target::connection),
+            "id": target.as_ref().map(Target::id),
             // Without a writable device, the rate can still be edited in the profile.
             "polling_write": target.as_ref().is_none_or(Target::can_set_polling),
             "limited_write": target.as_ref().is_some_and(Target::limited_write),

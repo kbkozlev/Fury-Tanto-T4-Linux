@@ -47,6 +47,11 @@ impl BluetoothDevice {
     pub fn supports_configuration(&self) -> bool {
         self.target.is_some()
     }
+
+    /// Tells paired mice apart. Contains the Bluetooth address, so do not show it.
+    pub fn id(&self) -> Option<&str> {
+        self.target.as_ref().map(|target| target.device.as_str())
+    }
 }
 
 /// Read only BlueZ's existing inventory. Never scan or connect.

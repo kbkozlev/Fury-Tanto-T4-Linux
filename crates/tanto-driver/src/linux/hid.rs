@@ -358,7 +358,7 @@ impl fmt::Display for ApplyError {
             if self.silent {
                 return write!(
                     out,
-                    "The mouse is not answering. It may be asleep, switched off or out of range. Move it to wake it, then try again."
+                    "The mouse is not answering. It may be asleep, switched off or out of range. Move it to wake it."
                 );
             }
             if self.sent_without_confirmation {

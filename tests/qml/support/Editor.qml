@@ -17,7 +17,8 @@ QtObject {
     property bool batteryCharging: false
     property bool liveWriting: false
     signal devicesRefreshed
-    signal writeFailed(string message)
+    signal writeFailed(string message, bool silent)
+    signal mouseHeard
     signal filePicked(string kind, url file)
     signal profileRemoved(url file)
 
@@ -26,6 +27,8 @@ QtObject {
     property var inventory: [usb]
     property var files: ({})
     property bool failNextWrite: false
+    // A hibernating mouse sends nothing and takes no settings.
+    property bool mouseAsleep: false
 
     // Recorded calls.
     property var writes: []
@@ -33,6 +36,7 @@ QtObject {
     property var removals: []
 
     readonly property var usb: ({
+            id: "usb",
             label: "Test mouse",
             connection: "USB",
             writable: true,
@@ -42,6 +46,7 @@ QtObject {
             write_hint: null
         })
     readonly property var bluetooth: Object.assign({}, usb, {
+        id: "bluetooth",
         connection: "Bluetooth",
         polling_write: false
     })
@@ -54,11 +59,12 @@ QtObject {
     property Timer writeTimer: Timer {
         interval: 20
         onTriggered: {
-            const failed = editor.failNextWrite
+            const silent = editor.mouseAsleep
+            const failed = editor.failNextWrite || silent
             editor.failNextWrite = false
             editor.status = failed ? "The mouse did not answer." : "Written."
             if (failed)
-                editor.writeFailed(editor.status)
+                editor.writeFailed(editor.status, silent)
             editor.busy = false
             editor.liveWriting = false
         }

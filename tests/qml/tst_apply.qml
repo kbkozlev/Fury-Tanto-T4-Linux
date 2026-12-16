@@ -76,4 +76,103 @@ AppTest {
         setSleep(90)
         compare(sentReports(), [power])
     }
+
+    function changeSleepWhileAsleep(seconds) {
+        editor.mouseAsleep = true
+        setSleep(seconds)
+        tryCompare(app, "mouseOutdated", true)
+        tryCompare(editor, "busy", false)
+        editor.writes = []
+        verifyNothingSent()
+    }
+
+    function test_sleeping_mouse_gets_the_settings_when_it_wakes() {
+        changeSleepWhileAsleep(60)
+        editor.mouseAsleep = false
+        editor.mouseHeard()
+        const writes = sentWrites()
+        compare(writes.map(write => write.report), [power])
+        compare(writes[0].profile.advanced.sleep_seconds, 60)
+        compare(app.mouseOutdated, false)
+        editor.mouseHeard()
+        verifyNothingSent()
+    }
+
+    function test_interrupted_profile_continues_when_the_mouse_wakes() {
+        editor.mouseAsleep = true
+        app.openMain()
+        tryCompare(app, "mouseOutdated", true)
+        editor.mouseAsleep = false
+        editor.writes = []
+        editor.mouseHeard()
+        compare(sentReports(), [dpi, power, polling, buttons])
+        compare(control("notice").warning, false)
+    }
+
+    // The mouse is awake and keeps sending messages, so it must not be asked again.
+    function test_rejected_settings_wait_for_apply_now() {
+        editor.failNextWrite = true
+        setSleep(60)
+        tryCompare(app, "mouseOutdated", true)
+        editor.writes = []
+        editor.mouseHeard()
+        verifyNothingSent()
+        compare(app.mouseOutdated, true)
+    }
+
+    function test_settings_for_a_sleeping_mouse_are_not_sent_to_another_connection() {
+        changeSleepWhileAsleep(60)
+        editor.mouseAsleep = false
+        connectMouse(editor.bluetooth)
+        editor.mouseHeard()
+        verifyNothingSent()
+        click("retryApply")
+        compare(sentReports(), [power])
+    }
+
+    // A change to the list of devices must not end the wait.
+    function test_device_list_changes_while_the_mouse_sleeps() {
+        changeSleepWhileAsleep(60)
+        connectMouse(Object.assign({}, editor.usb, {
+            battery_percent: 50
+        }))
+        verifyNothingSent()
+        editor.mouseAsleep = false
+        editor.mouseHeard()
+        compare(sentReports(), [power])
+    }
+
+    function test_bluetooth_mouse_gets_the_settings_when_it_reconnects() {
+        connectMouse(editor.bluetooth)
+        editor.mouseHeard()
+        connectMouse(null)
+        setSleep(60)
+        verifyNothingSent()
+        connectMouse(editor.bluetooth)
+        compare(sentReports(), [power])
+    }
+
+    // With the receiver plugged in, the app selects it while Bluetooth is away.
+    function test_bluetooth_mouse_returns_after_the_receiver_was_tried() {
+        connectMouse(editor.bluetooth)
+        editor.mouseHeard()
+        connectMouse(editor.usb)
+        changeSleepWhileAsleep(60)
+        editor.mouseAsleep = false
+        connectMouse(editor.bluetooth)
+        compare(sentReports(), [power])
+    }
+
+    function test_another_bluetooth_mouse_waits_for_apply_now() {
+        connectMouse(editor.bluetooth)
+        editor.mouseHeard()
+        connectMouse(null)
+        setSleep(60)
+        connectMouse(Object.assign({}, editor.bluetooth, {
+            id: "other"
+        }))
+        editor.mouseHeard()
+        verifyNothingSent()
+        compare(app.mouseOutdated, true)
+    }
 }
