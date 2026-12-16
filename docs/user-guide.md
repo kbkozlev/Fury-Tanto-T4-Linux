@@ -25,16 +25,59 @@ guide and for reporting a problem.
 
 ## Macros
 
-- Create macros in the **Macro manager**. Each line is one step: `press` or
-  `release`, a key code and the delay after it in milliseconds. `press 0x04 50`
-  presses A and waits 50 ms. Key codes are HID usages; `0xf1` to `0xf5` are the
-  left, right, middle, back and forward mouse buttons.
+- Create macros in the **Macro manager**, in two ways that you can switch between
+  at any time:
+  - **Steps** is a list. Choose a key or a click and add it, then change, move or
+    delete single steps. For Shift+A, move the press of Shift above A.
+  - **Code** shows the same macro as text, to type, paste or copy. See
+    [Macro code](#macro-code).
 - Set a button to **Macro**, then choose the macro and how often it runs: a number
   of times, until any mouse button is pressed, or while you hold the button.
 - The mouse stores its own copy and plays it without the app. When you change a
   macro that a button uses, the app sends it again.
-- The mouse takes up to 50 steps per macro and delays in steps of 10 ms. It plays
-  them about 4% faster than set. Every pressed key must also be released.
+- A macro has up to 46 steps, with delays in steps of 10 ms. Several very long
+  delays can make it too long for the mouse; the macro manager says so. The mouse
+  plays macros about 4% faster than set. Every pressed key must also be released.
+
+### Macro code
+
+Use this format to write a macro with a script or an AI assistant, and paste the
+result. Each line is one step with three parts, separated by spaces:
+
+```text
+press 0xE1 30
+press 0x04 50
+release 0x04 50
+release 0xE1 30
+```
+
+This types a capital A. The parts are:
+
+1. `press` or `release`.
+2. The key as a hex code that starts with `0x`.
+3. The time to wait after this step in milliseconds, 0–65535.
+
+Comments and other text are not allowed. Empty lines are ignored. Key codes are HID
+usages, named after the US keyboard layout:
+
+| Keys | Codes |
+| --- | --- |
+| A–Z | `0x04`–`0x1D` |
+| 1–9, 0 | `0x1E`–`0x26`, `0x27` |
+| Enter, Esc, Backspace, Tab, Space | `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C` |
+| `-` `=` `[` `]` `\` | `0x2D`, `0x2E`, `0x2F`, `0x30`, `0x31` |
+| `;` `'` `` ` `` `,` `.` `/` | `0x33`, `0x34`, `0x35`, `0x36`, `0x37`, `0x38` |
+| Caps Lock, F1–F12 | `0x39`, `0x3A`–`0x45` |
+| Print Screen, Scroll Lock, Pause | `0x46`, `0x47`, `0x48` |
+| Insert, Home, Page Up, Delete, End, Page Down | `0x49`–`0x4E` |
+| Right, Left, Down, Up | `0x4F`, `0x50`, `0x51`, `0x52` |
+| Num Lock; keypad `/` `*` `-` `+` Enter | `0x53`; `0x54`–`0x58` |
+| Keypad 1–9, 0, `.` | `0x59`–`0x61`, `0x62`, `0x63` |
+| Menu, F13–F24 | `0x65`, `0x68`–`0x73` |
+| Left Ctrl, Shift, Alt, Meta | `0xE0`, `0xE1`, `0xE2`, `0xE3` |
+| Right Ctrl, Shift, Alt, Meta | `0xE4`, `0xE5`, `0xE6`, `0xE7` |
+| Left, right, middle click | `0xF1`, `0xF2`, `0xF3` |
+| Mouse back, forward | `0xF4`, `0xF5` |
 
 ## DPI
 

@@ -708,6 +708,496 @@
         "label": "F24"
       }
     ],
+    "macro_keys": [
+      {
+        "code": 241,
+        "label": "Left click"
+      },
+      {
+        "code": 242,
+        "label": "Right click"
+      },
+      {
+        "code": 243,
+        "label": "Middle click"
+      },
+      {
+        "code": 244,
+        "label": "Back button"
+      },
+      {
+        "code": 245,
+        "label": "Forward button"
+      },
+      {
+        "code": 224,
+        "label": "Left Ctrl"
+      },
+      {
+        "code": 225,
+        "label": "Left Shift"
+      },
+      {
+        "code": 226,
+        "label": "Left Alt"
+      },
+      {
+        "code": 227,
+        "label": "Left Meta"
+      },
+      {
+        "code": 228,
+        "label": "Right Ctrl"
+      },
+      {
+        "code": 229,
+        "label": "Right Shift"
+      },
+      {
+        "code": 230,
+        "label": "Right Alt"
+      },
+      {
+        "code": 231,
+        "label": "Right Meta"
+      },
+      {
+        "code": 4,
+        "label": "A"
+      },
+      {
+        "code": 5,
+        "label": "B"
+      },
+      {
+        "code": 6,
+        "label": "C"
+      },
+      {
+        "code": 7,
+        "label": "D"
+      },
+      {
+        "code": 8,
+        "label": "E"
+      },
+      {
+        "code": 9,
+        "label": "F"
+      },
+      {
+        "code": 10,
+        "label": "G"
+      },
+      {
+        "code": 11,
+        "label": "H"
+      },
+      {
+        "code": 12,
+        "label": "I"
+      },
+      {
+        "code": 13,
+        "label": "J"
+      },
+      {
+        "code": 14,
+        "label": "K"
+      },
+      {
+        "code": 15,
+        "label": "L"
+      },
+      {
+        "code": 16,
+        "label": "M"
+      },
+      {
+        "code": 17,
+        "label": "N"
+      },
+      {
+        "code": 18,
+        "label": "O"
+      },
+      {
+        "code": 19,
+        "label": "P"
+      },
+      {
+        "code": 20,
+        "label": "Q"
+      },
+      {
+        "code": 21,
+        "label": "R"
+      },
+      {
+        "code": 22,
+        "label": "S"
+      },
+      {
+        "code": 23,
+        "label": "T"
+      },
+      {
+        "code": 24,
+        "label": "U"
+      },
+      {
+        "code": 25,
+        "label": "V"
+      },
+      {
+        "code": 26,
+        "label": "W"
+      },
+      {
+        "code": 27,
+        "label": "X"
+      },
+      {
+        "code": 28,
+        "label": "Y"
+      },
+      {
+        "code": 29,
+        "label": "Z"
+      },
+      {
+        "code": 30,
+        "label": "1"
+      },
+      {
+        "code": 31,
+        "label": "2"
+      },
+      {
+        "code": 32,
+        "label": "3"
+      },
+      {
+        "code": 33,
+        "label": "4"
+      },
+      {
+        "code": 34,
+        "label": "5"
+      },
+      {
+        "code": 35,
+        "label": "6"
+      },
+      {
+        "code": 36,
+        "label": "7"
+      },
+      {
+        "code": 37,
+        "label": "8"
+      },
+      {
+        "code": 38,
+        "label": "9"
+      },
+      {
+        "code": 39,
+        "label": "0"
+      },
+      {
+        "code": 40,
+        "label": "Enter"
+      },
+      {
+        "code": 41,
+        "label": "Esc"
+      },
+      {
+        "code": 42,
+        "label": "Backspace"
+      },
+      {
+        "code": 43,
+        "label": "Tab"
+      },
+      {
+        "code": 44,
+        "label": "Space"
+      },
+      {
+        "code": 45,
+        "label": "-"
+      },
+      {
+        "code": 46,
+        "label": "="
+      },
+      {
+        "code": 47,
+        "label": "["
+      },
+      {
+        "code": 48,
+        "label": "]"
+      },
+      {
+        "code": 49,
+        "label": "\\"
+      },
+      {
+        "code": 51,
+        "label": ";"
+      },
+      {
+        "code": 52,
+        "label": "'"
+      },
+      {
+        "code": 53,
+        "label": "`"
+      },
+      {
+        "code": 54,
+        "label": ","
+      },
+      {
+        "code": 55,
+        "label": "."
+      },
+      {
+        "code": 56,
+        "label": "/"
+      },
+      {
+        "code": 57,
+        "label": "Caps Lock"
+      },
+      {
+        "code": 58,
+        "label": "F1"
+      },
+      {
+        "code": 59,
+        "label": "F2"
+      },
+      {
+        "code": 60,
+        "label": "F3"
+      },
+      {
+        "code": 61,
+        "label": "F4"
+      },
+      {
+        "code": 62,
+        "label": "F5"
+      },
+      {
+        "code": 63,
+        "label": "F6"
+      },
+      {
+        "code": 64,
+        "label": "F7"
+      },
+      {
+        "code": 65,
+        "label": "F8"
+      },
+      {
+        "code": 66,
+        "label": "F9"
+      },
+      {
+        "code": 67,
+        "label": "F10"
+      },
+      {
+        "code": 68,
+        "label": "F11"
+      },
+      {
+        "code": 69,
+        "label": "F12"
+      },
+      {
+        "code": 70,
+        "label": "Print Screen"
+      },
+      {
+        "code": 71,
+        "label": "Scroll Lock"
+      },
+      {
+        "code": 72,
+        "label": "Pause"
+      },
+      {
+        "code": 73,
+        "label": "Insert"
+      },
+      {
+        "code": 74,
+        "label": "Home"
+      },
+      {
+        "code": 75,
+        "label": "Page Up"
+      },
+      {
+        "code": 76,
+        "label": "Delete"
+      },
+      {
+        "code": 77,
+        "label": "End"
+      },
+      {
+        "code": 78,
+        "label": "Page Down"
+      },
+      {
+        "code": 79,
+        "label": "Right"
+      },
+      {
+        "code": 80,
+        "label": "Left"
+      },
+      {
+        "code": 81,
+        "label": "Down"
+      },
+      {
+        "code": 82,
+        "label": "Up"
+      },
+      {
+        "code": 83,
+        "label": "Num Lock"
+      },
+      {
+        "code": 84,
+        "label": "Keypad /"
+      },
+      {
+        "code": 85,
+        "label": "Keypad *"
+      },
+      {
+        "code": 86,
+        "label": "Keypad -"
+      },
+      {
+        "code": 87,
+        "label": "Keypad +"
+      },
+      {
+        "code": 88,
+        "label": "Keypad Enter"
+      },
+      {
+        "code": 89,
+        "label": "Keypad 1"
+      },
+      {
+        "code": 90,
+        "label": "Keypad 2"
+      },
+      {
+        "code": 91,
+        "label": "Keypad 3"
+      },
+      {
+        "code": 92,
+        "label": "Keypad 4"
+      },
+      {
+        "code": 93,
+        "label": "Keypad 5"
+      },
+      {
+        "code": 94,
+        "label": "Keypad 6"
+      },
+      {
+        "code": 95,
+        "label": "Keypad 7"
+      },
+      {
+        "code": 96,
+        "label": "Keypad 8"
+      },
+      {
+        "code": 97,
+        "label": "Keypad 9"
+      },
+      {
+        "code": 98,
+        "label": "Keypad 0"
+      },
+      {
+        "code": 99,
+        "label": "Keypad ."
+      },
+      {
+        "code": 100,
+        "label": "Extra key next to left Shift"
+      },
+      {
+        "code": 101,
+        "label": "Menu"
+      },
+      {
+        "code": 104,
+        "label": "F13"
+      },
+      {
+        "code": 105,
+        "label": "F14"
+      },
+      {
+        "code": 106,
+        "label": "F15"
+      },
+      {
+        "code": 107,
+        "label": "F16"
+      },
+      {
+        "code": 108,
+        "label": "F17"
+      },
+      {
+        "code": 109,
+        "label": "F18"
+      },
+      {
+        "code": 110,
+        "label": "F19"
+      },
+      {
+        "code": 111,
+        "label": "F20"
+      },
+      {
+        "code": 112,
+        "label": "F21"
+      },
+      {
+        "code": 113,
+        "label": "F22"
+      },
+      {
+        "code": 114,
+        "label": "F23"
+      },
+      {
+        "code": 115,
+        "label": "F24"
+      }
+    ],
     "menu": [
       {
         "groups": [

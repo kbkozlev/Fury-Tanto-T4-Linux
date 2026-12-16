@@ -2,7 +2,10 @@
 use crate::profile::{
     BUTTON_SLOTS, CUSTOM_SHORTCUT, DPI_STAGE_COUNT, MACRO, Macro, MacroRepeat, Profile, dpi_index,
 };
-use crate::templates::{ACTIONS, BUTTON_NAMES, DPI_CODES, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER};
+use crate::templates::{
+    ACTIONS, BUTTON_NAMES, DPI_CODES, MACRO_EXTRA_KEYS, MAIN_BUTTONS, MAIN_DPI, MAIN_POWER,
+    SHORTCUT_KEYS,
+};
 
 pub const WIRED_FEATURE_LENGTHS: [(u8, usize); 4] = [(4, 52), (5, 13), (6, 9), (8, 59)];
 #[cfg(all(feature = "linux", target_os = "linux"))]
@@ -292,6 +295,17 @@ const MACRO_RELEASE: u8 = 0x80;
 /// The delay of a step has seven bits, in units of 10 ms.
 const MACRO_MAX_DELAY: u16 = 0x7f;
 
+/// Tell why the mouse could not play this macro.
+pub fn check_macro(entry: &Macro) -> Result<(), String> {
+    prepare_macro(entry, 1, MacroRepeat::default()).map(drop)
+}
+
+fn macro_key_name(code: u8) -> String {
+    let mut keys = SHORTCUT_KEYS.iter().chain(MACRO_EXTRA_KEYS);
+    keys.find(|(key, _)| *key == code)
+        .map_or_else(|| format!("key {code:#04x}"), |(_, name)| (*name).into())
+}
+
 fn prepare_macro(entry: &Macro, slot: u8, repeat: MacroRepeat) -> Result<Report, String> {
     let mut steps = Vec::new();
     let mut held = std::collections::BTreeSet::new();
@@ -327,7 +341,8 @@ fn prepare_macro(entry: &Macro, slot: u8, repeat: MacroRepeat) -> Result<Report,
     }
     if let Some(code) = held.first() {
         return Err(format!(
-            "key code {code:#04x} is pressed but not released, so it would stay held."
+            "{} is pressed but not released, so it would stay held.",
+            macro_key_name(*code)
         ));
     }
     if steps.len() > MACRO_MAX_STEPS {

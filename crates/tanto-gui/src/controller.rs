@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use tanto_driver::profile::{
-    CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, import_windows_macro,
+    CUSTOM_SHORTCUT, MACRO, MACRO_EVENT_LIMIT, Macro, MacroEvent, Profile, import_windows_macro,
 };
-use tanto_driver::protocol::prepare_block;
-use tanto_driver::{ACTIONS, BUTTON_NAMES, SHORTCUT_KEYS};
+use tanto_driver::protocol::{check_macro, prepare_block};
+use tanto_driver::{ACTIONS, BUTTON_NAMES, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
 mod ffi {
@@ -84,6 +84,8 @@ mod ffi {
         fn write_failed(self: Pin<&mut Editor>, message: &QString);
         #[qinvokable]
         fn import_macro(self: Pin<&mut Editor>, url: &QUrl, data: &QString) -> QString;
+        #[qinvokable]
+        fn read_macro(self: &Editor, text: &QString) -> QString;
         #[qinvokable]
         fn edit_macro(
             self: Pin<&mut Editor>,
@@ -246,10 +248,13 @@ const ACTION_MENU: &[Submenu] = &[
 ];
 
 fn controls_json() -> String {
-    let keys: Vec<_> = SHORTCUT_KEYS
-        .iter()
-        .map(|(code, label)| json!({"code": code, "label": label}))
-        .collect();
+    let named = |keys: &[(u8, &str)]| -> Vec<_> {
+        let keys = keys.iter();
+        keys.map(|(code, label)| json!({"code": code, "label": label}))
+            .collect()
+    };
+    let keys = named(SHORTCUT_KEYS);
+    let macro_keys = [named(MACRO_EXTRA_KEYS), keys.clone()].concat();
     let actions: Vec<_> = ACTIONS
         .iter()
         .map(|(id, label, wire)| {
@@ -275,7 +280,14 @@ fn controls_json() -> String {
             json!({"title": title, "groups": groups})
         })
         .collect();
-    json!({"buttons": BUTTON_NAMES, "actions": actions, "menu": menu, "keys": keys}).to_string()
+    json!({
+        "buttons": BUTTON_NAMES,
+        "actions": actions,
+        "menu": menu,
+        "keys": keys,
+        "macro_keys": macro_keys,
+    })
+    .to_string()
 }
 
 impl ffi::Editor {
@@ -724,6 +736,10 @@ impl ffi::Editor {
         self.profile_result(result, "Macro imported.")
     }
 
+    fn read_macro(&self, text: &QString) -> QString {
+        QString::from(&macro_json(&text.to_string()).to_string())
+    }
+
     fn edit_macro(
         self: Pin<&mut Self>,
         data: &QString,
@@ -806,6 +822,25 @@ fn decode(data: &QString) -> Result<Profile, String> {
     Profile::from_json(data.to_string().as_bytes())
 }
 
+/// The steps of a macro written as code. `error` says why the code cannot be used;
+/// `problem` says why the mouse could not play it yet.
+fn macro_json(text: &str) -> serde_json::Value {
+    let events = match parse_events(text) {
+        Ok(events) if events.len() > MACRO_EVENT_LIMIT => {
+            return json!({"error": format!(
+                "Use at most {MACRO_EVENT_LIMIT} steps. This macro has {}.", events.len()
+            )});
+        }
+        Ok(events) => events,
+        Err(error) => return json!({"error": error}),
+    };
+    let entry = Macro {
+        name: String::new(),
+        events,
+    };
+    json!({"events": entry.events, "problem": check_macro(&entry).err()})
+}
+
 fn parse_events(text: &str) -> Result<Vec<MacroEvent>, String> {
     text.lines()
         .enumerate()
@@ -855,6 +890,38 @@ mod tests {
         listed.sort_unstable();
         let actions: Vec<u8> = ACTIONS.iter().map(|action| action.0).collect();
         assert_eq!(listed, actions);
+    }
+
+    #[test]
+    fn reads_macro_code() {
+        let read = macro_json("press 0x04 50\r\n\n  release 0X04 0\n");
+        assert_eq!(
+            read["events"],
+            json!([
+                {"code": 4, "pressed": true, "delay_ms": 50},
+                {"code": 4, "pressed": false, "delay_ms": 0},
+            ])
+        );
+        assert!(read["problem"].is_null());
+        let held = macro_json("press 0xe1 10");
+        let problem = held["problem"].as_str().unwrap();
+        assert!(problem.contains("Left Shift is pressed but not released"));
+        for (code, reason) in [
+            ("press 0x04 50\nhold 0x04 50", "Line 2"),
+            ("press 4 50", "Line 1"),
+            ("press 0x04", "Line 1"),
+            ("press 0x00 50", "Line 1"),
+        ] {
+            let read = macro_json(code);
+            assert!(read["error"].as_str().unwrap().contains(reason), "{code}");
+        }
+        let long = "press 0x04 10\n".repeat(MACRO_EVENT_LIMIT + 1);
+        assert!(
+            macro_json(&long)["error"]
+                .as_str()
+                .unwrap()
+                .contains("at most 46")
+        );
     }
 
     /// The window tests use these values in place of the controller's.

@@ -215,3 +215,20 @@ pub const SHORTCUT_KEYS: &[(u8, &str)] = &[
     (0x72, "F23"),
     (0x73, "F24"),
 ];
+
+/// What a macro can press besides [`SHORTCUT_KEYS`].
+pub const MACRO_EXTRA_KEYS: &[(u8, &str)] = &[
+    (0xf1, "Left click"),
+    (0xf2, "Right click"),
+    (0xf3, "Middle click"),
+    (0xf4, "Back button"),
+    (0xf5, "Forward button"),
+    (0xe0, "Left Ctrl"),
+    (0xe1, "Left Shift"),
+    (0xe2, "Left Alt"),
+    (0xe3, "Left Meta"),
+    (0xe4, "Right Ctrl"),
+    (0xe5, "Right Shift"),
+    (0xe6, "Right Alt"),
+    (0xe7, "Right Meta"),
+];
