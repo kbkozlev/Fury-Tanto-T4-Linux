@@ -5,6 +5,9 @@ the top bar. Click a numbered control on the mouse diagram to open its
 assignment menu. The right-hand panels hold DPI, polling rate, power, and sensor
 controls.
 
+The **ⓘ** button in the top bar shows the version of the app, with links to this
+guide and for reporting a problem.
+
 ## Buttons and shortcuts
 
 - Button actions are grouped into submenus: Main functions, Scroll wheel, DPI,

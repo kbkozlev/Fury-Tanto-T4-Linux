@@ -7,6 +7,7 @@ fn main() {
             .qml_file(QmlFile::from("qml/Theme.qml").singleton(true))
             .qml_files([
                 "qml/Main.qml",
+                "qml/AboutDialog.qml",
                 "qml/ActionMenu.qml",
                 "qml/ActionPicker.qml",
                 "qml/ButtonPanel.qml",
@@ -29,6 +30,7 @@ fn main() {
     )
     .qrc_resources([
         "assets/io.github.kbkozlev.FuryTantoT4.svg",
+        "assets/info.svg",
         "assets/tanto-t4-top.svg",
         "assets/trash.svg",
     ])
