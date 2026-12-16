@@ -63,4 +63,59 @@ AppTest {
         app.openMain()
         compare(sentWrites()[0].profile.active_stage, 2)
     }
+
+    function removeDpiButton() {
+        app.setAction(3, 0)
+        compare(sentReports(), [buttons])
+    }
+
+    function test_apply_is_shown_only_without_a_dpi_button() {
+        compare(control("applyStage1").visible, false)
+        removeDpiButton()
+        compare(control("applyStage1").visible, true)
+        for (const action of [6, 7, 8]) {
+            app.setAction(5, action)
+            compare(control("applyStage1").visible, false)
+            app.setAction(5, 0)
+            compare(control("applyStage1").visible, true)
+        }
+    }
+
+    function test_apply_switches_the_stage_and_keeps_the_profile() {
+        removeDpiButton()
+        const before = app.serialise()
+        click("applyStage5")
+        const sent = sentDpi()
+        compare(sent.active_stage, 5)
+        compare(sent.stages, app.profile.stages)
+        compare(app.serialise(), before)
+        tryCompare(app, "knownStage", 5)
+        compare(control("applyStage5").enabled, false, "the mouse is on this stage")
+        click("applyStage1")
+        compare(sentDpi().active_stage, 1)
+        typeDpi(3, 2000)
+        compare(sentDpi().active_stage, 1, "an edit keeps the applied stage")
+    }
+
+    function test_apply_needs_an_enabled_stage_and_a_mouse() {
+        removeDpiButton()
+        click("dpiEnabled4")
+        sentDpi()
+        compare(control("applyStage4").enabled, false)
+        compare(control("applyStage5").enabled, true)
+        connectMouse(null)
+        compare(control("applyStage5").enabled, false)
+    }
+
+    function test_failed_stage_change_is_sent_again() {
+        removeDpiButton()
+        editor.failNextWrite = true
+        click("applyStage6")
+        tryCompare(app, "mouseOutdated", true)
+        compare(app.knownStage, 0)
+        editor.writes = []
+        click("retryApply")
+        compare(sentDpi().active_stage, 6)
+        tryCompare(app, "knownStage", 6)
+    }
 }

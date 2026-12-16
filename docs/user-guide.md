@@ -96,6 +96,8 @@ usages, named after the US keyboard layout:
 - Editing DPI settings keeps the mouse on the stage it is using. If the app does
   not know that stage yet, the mouse switches to the stage you edit. Loading a
   profile switches to the profile's startup stage.
+- If no mouse button is set to Cycle, Increase or Decrease DPI, each stage has an
+  **Apply** button that switches the mouse to it. This does not change the profile.
 
 ## Applying changes
 
@@ -170,6 +172,7 @@ tantoctl profile main main.json
 tantoctl profile preview main.json
 tantoctl profile import windows.pro imported.json
 tantoctl polling 500 --dry-run
+tantoctl dpi-stage 3 main.json --dry-run
 ```
 
 Use the configuration node printed by `tantoctl info` for an explicit hardware
@@ -180,7 +183,11 @@ limited receiver uses the subset described above:
 tantoctl watch-dpi --device /dev/hidrawN 30
 tantoctl polling 500 --device /dev/hidrawN --apply
 tantoctl profile apply main.json --device /dev/hidrawN --apply
+tantoctl dpi-stage 3 main.json --device /dev/hidrawN --apply
 ```
+
+The last command switches the mouse to a DPI stage. The mouse takes a stage only
+together with all DPI settings, so give the profile that is on the mouse.
 
 For a mouse connected over Bluetooth, use `--device bluetooth` instead of a node.
 

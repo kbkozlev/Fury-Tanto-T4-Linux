@@ -124,6 +124,15 @@ pub fn decode_write_receipt(bytes: &[u8]) -> Option<(u8, u8)> {
     }
 }
 
+/// The DPI report that switches the mouse to a stage. It replaces all DPI settings,
+/// so it needs the profile that is on the mouse.
+pub fn dpi_stage_report(profile: &Profile, stage: u8) -> Result<Report, String> {
+    let mut profile = profile.clone();
+    profile.active_stage = Some(stage);
+    profile.validate()?;
+    prepare_dpi(&profile)
+}
+
 /// Prepare one settings block using the same encoder as a full profile write. The
 /// buttons block is followed by the macros that its buttons play.
 pub fn prepare_block(profile: &Profile, report_id: u8) -> Result<Vec<Report>, String> {

@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 use tanto_driver::linux::{Device, UsbMode, discover_bluetooth, discover_usb};
 use tanto_driver::profile::Profile;
-use tanto_driver::protocol::{PreparedProfile, polling_report};
+use tanto_driver::protocol::{PreparedProfile, dpi_stage_report, polling_report};
 
 const USAGE: &str = "tantoctl --version
 tantoctl info
@@ -13,10 +13,14 @@ tantoctl profile preview FILE.json
 tantoctl profile apply FILE.json --device DEVICE --apply
 tantoctl polling RATE --dry-run
 tantoctl polling RATE --device DEVICE --apply
+tantoctl dpi-stage STAGE FILE.json --dry-run
+tantoctl dpi-stage STAGE FILE.json --device DEVICE --apply
 tantoctl watch-dpi --device DEVICE [SECONDS]
 
 DEVICE is the /dev/hidrawN node shown by tantoctl info, or bluetooth.
-The polling rate cannot be set over Bluetooth.";
+The polling rate cannot be set over Bluetooth.
+Changing the DPI stage sends all DPI settings of FILE.json, because the mouse
+takes them only together. Use the profile that is on the mouse.";
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -26,6 +30,12 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+fn parse_stage(stage: &str) -> Result<u8, String> {
+    stage
+        .parse()
+        .map_err(|_| format!("The DPI stage must be a number from 1 to 7, not {stage}."))
 }
 
 fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
@@ -77,6 +87,15 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         ["polling", rate, "--device", node, "--apply"] => {
             select(node)?.set_polling(rate.parse()?)?;
             println!("Mouse acknowledged the polling report. Stored settings were not read back.");
+        }
+        ["dpi-stage", stage, path, "--dry-run"] => {
+            let profile = Profile::load(Path::new(path))?;
+            print_report(&dpi_stage_report(&profile, parse_stage(stage)?)?);
+        }
+        ["dpi-stage", stage, path, "--device", node, "--apply"] => {
+            let profile = Profile::load(Path::new(path))?;
+            select(node)?.set_dpi_stage(&profile, parse_stage(stage)?)?;
+            println!("Mouse acknowledged DPI stage {stage} and the DPI settings of the profile.");
         }
         ["watch-dpi", "--device", node, tail @ ..] if tail.len() <= 1 => {
             let seconds = tail.first().unwrap_or(&"30").parse::<u64>()?;

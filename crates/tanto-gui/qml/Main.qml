@@ -69,6 +69,13 @@ ApplicationWindow {
     // The stage the mouse is on, or 0 while unknown, and the stage edited last.
     property int mouseStage: 0
     property int editedStage: 0
+    // Without a button for it, the stage can be switched only in the app.
+    readonly property bool hasDpiButton: buttonOrder.some(index => [6, 7, 8].includes(actionCode(index)))
+    // The stage the mouse reported, or without a DPI button the one sent last.
+    readonly property int knownStage: {
+        const pending = liveQueue.includes(0x04) || editor.liveWriting && inFlightReport === 0x04
+        return editor.liveDpiStage || (hasDpiButton || pending ? 0 : mouseStage)
+    }
     readonly property bool canWrite: selectedDevice?.writable === true
     readonly property bool mouseOutdated: liveQueue.length > 0 && (livePaused || !canWrite)
     property int activeSliders: 0
@@ -323,6 +330,12 @@ ApplicationWindow {
     }
 
     // Unset buttons are written with Main's action, so show that one.
+    function applyStage(number) {
+        mouseStage = number
+        editedStage = number
+        queueReport(0x04)
+    }
+
     function actionCode(index) {
         const read = source => index < 4 ? source.other_actions[index]
             : index === 4 ? source.forward_action : source.back_action
