@@ -25,20 +25,33 @@ The Windows app was studied without running it, from the
 
 ### Reading the settings back
 
-This does not work in any mode with the requests known so far:
+The driver does not do this yet, see
+[#29](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues/29).
 
-- The Windows app never does it. Its USB library has a function for it, `GetFeature`,
-  which the app does not call, and it has no function to read a Bluetooth value.
-- Interface 2 lists the settings as Feature Reports, which can normally be read. The
-  mouse does not answer, over the cable or the receiver: every request timed out after
-  5 seconds (**tested** with reports `0x04`, `0x05`, `0x06` and `0x08` on both, and on
-  the receiver with all others in the list except `0xa0`). The mouse kept working.
-- Over Bluetooth, `0xfee1` is the only readable characteristic of the settings
-  service. It holds ten bytes: a counter that goes up with every read, eight zeros and
-  the counter again (**tested** with 303 reads). It contains no settings.
+Over the receiver, the mouse returns a settings report only after it has been asked for
+access, once for each read (**tested** with `0x04`, `0x05`, `0x06` and `0x08`):
 
-`0xfee2` accepts commands, but none are known. Do not guess them: a wrong one could
-change or damage something in the mouse.
+1. Write the Feature Report `a0 id length 00 01 00 00 00`, with the ID and length of a
+   settings report from the table below. The length is the second byte of the report:
+   `38`, `0f`, `09` or `3b`.
+2. Read Feature Report `0xa0` until its second byte is 1.
+3. Read the report. It has the layout described below, except that its second byte is 2
+   higher than in a write.
+
+Without the first two steps every read times out after 5 seconds, over the cable and the
+receiver (**tested**). The whole sequence has not been tried over the cable. It comes
+from the [driver for the Attack Shark X11](https://github.com/HarukaYamamoto0/attack-shark-x11-driver/blob/247eda6153bd517e953f7505a133d43f923fe32f/docs/protocols/report-id-reading.md),
+a related mouse. Fury's Windows app never reads the settings.
+
+> [!CAUTION]
+> Never read or write report `0x10`. On the X11 even reading it can start the firmware
+> update mode.
+
+Over Bluetooth, `0xfee1` is the only readable characteristic of the settings service. It
+holds ten bytes: a counter that goes up with every read, eight zeros and the counter
+again (**tested** with 303 reads). It contains no settings. `0xfee2` accepts commands,
+but none are known. Do not guess them: a wrong one could change or damage something in
+the mouse.
 
 ## Settings reports
 
@@ -69,9 +82,27 @@ tables of DPI and action codes are in
 | 16–22 | 1 for a stage above 10,000 DPI, otherwise 0 |
 | 24 | Stage to switch to, 1–7 |
 
-A DPI write always switches the mouse to the stage in byte 24 (**tested**). The
-app shows a lift-off setting but never sends it, and Fury's specification says
-that the distance cannot be changed. Byte 49 is always 1 in the app.
+A DPI write always switches the mouse to the stage in byte 24 (**tested**). Byte 49 is
+always 1 in the app. On the X11 it sets how the light shows a change of stage, and this
+mouse has no lights.
+
+#### Lift-off distance and motion sync
+
+The mouse supports neither. The X11 has the same report and, according to shops, the same
+sensor, a PixArt PAW3311. Its driver
+[documents](https://github.com/HarukaYamamoto0/attack-shark-x11-driver/blob/247eda6153bd517e953f7505a133d43f923fe32f/docs/protocols/dpi-protocol.md)
+both settings in the high half of a byte, and says that the sensor ignores them. The Tanto
+T4 accepts and stores both values, but they change nothing (**tested** over the receiver):
+
+| Setting | Value | Test | Result |
+| --- | --- | --- | --- |
+| Lift-off at 2 mm | `10` added to byte 3 | Mouse raised by a bank card, about 0.8 mm, where it stops tracking with the normal setting | Still no movement |
+| Motion sync | `10` added to byte 4 | Time between movement reports, two rounds with and two without | No difference beyond the variation between rounds |
+
+The motion sync test was done at a moderate speed and cannot rule out a very small effect.
+The X11 notes also list 0.7 mm, `20` in byte 3, which was not tested. In the Windows app,
+the lift-off setting is stored but never sent, and the hidden control for motion sync has
+no code behind it.
 
 ### Power, `0x05`
 
@@ -228,7 +259,7 @@ The other settings are 32-bit numbers:
 
 | Offset | Content |
 | --- | --- |
-| `0x8b4` | Lift-off distance. The app has no control for it |
+| `0x8b4` | Lift-off distance. The app never sends it |
 | `0x8c4` | DPI code of each stage |
 | `0x904` | Whether each stage is on |
 | `0x92c` | Hibernation, in minutes |
@@ -246,8 +277,7 @@ the events from `0x38`.
 
 - The app sends `0a 0a 01 fe 01 fe 00 00 00 00` and then all settings reports,
   probably for its Reset button.
-- The app contains a hidden control for motion sync. Whether this mouse supports it
-  is unknown. Its other hidden controls do not apply: the mouse has no lights and no
+- The other hidden controls of the app do not apply: the mouse has no lights and no
   button for switching profiles, and it already wakes up when moved.
 - Whether the temporary DPI can be above 10,000, which needs a second byte for DPI
   stages.
