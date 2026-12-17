@@ -176,13 +176,13 @@ ColumnLayout {
             wrapMode: Text.Wrap
             text: recorder.recording
                 ? "Recording: " + recorder.steps.length + (recorder.steps.length === 1 ? " step" : " steps") + "\n\nPress keys, or click in this area."
-                : "Start the recording, then press the keys of the macro. Mouse clicks count inside this area.\n\nA recording replaces the current steps."
+                : "Start the recording, then press keys or click in this area.\n\nIt replaces the current steps."
         }
     }
     Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         color: Theme.midlight
-        text: "Only this window is recorded, and switching to another one stops it. Shortcuts of your desktop, such as Alt+Tab, do not reach the app; add them under Steps."
+        text: "Only this window is recorded. Add desktop shortcuts, such as Alt+Tab, under Steps."
     }
 }

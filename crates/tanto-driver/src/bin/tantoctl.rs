@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use tanto_driver::linux::{Confirmation, Device, discover_bluetooth, discover_usb};
+use tanto_driver::linux::{Device, discover_bluetooth, discover_usb};
 use tanto_driver::profile::{Profile, export_windows_profile};
 use tanto_driver::protocol::{PreparedProfile, dpi_stage_report, polling_report};
 
@@ -65,35 +65,35 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         ["profile", "read", path, "--device", node] => {
             let settings = select(node)?.read_settings()?;
             settings.profile().save(Path::new(path))?;
-            println!("Saved the settings of the mouse to {path}.");
+            println!("Saved to {path}.");
             if settings.plays_macro() {
-                println!("A button plays a macro. The steps of macros are not read.");
+                println!("The steps of its macros are missing: they cannot be read.");
             }
         }
         ["profile", "apply", path, "--device", node, "--apply"] => {
             let profile = prepare_file(path)?;
             let device = select(node)?;
-            let confirmation = device.apply(&profile)?;
+            device.apply(&profile)?;
             match device {
                 Device::Bluetooth(_) => {
-                    print_saved("DPI, power and buttons", confirmation);
-                    println!("The polling rate was not sent. It cannot be set over Bluetooth.");
+                    print_saved();
+                    println!("Not sent: the polling rate. It cannot be set over Bluetooth.");
                 }
                 Device::Usb(device) if device.supports_full_profile() => {
-                    print_saved("all settings", confirmation);
+                    print_saved();
                 }
                 Device::Usb(_) => {
-                    print_saved("DPI, polling and buttons", confirmation);
+                    print_saved();
                     println!(
-                        "Power and debounce were not sent. The DPI report used Main’s sensor settings."
+                        "Not sent: power and debounce. The sensor settings are those of Main. Use the USB cable to change them."
                     );
                 }
             }
         }
         ["polling", rate, "--dry-run"] => print_report(&polling_report(rate.parse()?)?),
         ["polling", rate, "--device", node, "--apply"] => {
-            let confirmation = select(node)?.set_polling(rate.parse()?)?;
-            print_saved("the polling rate", confirmation);
+            select(node)?.set_polling(rate.parse()?)?;
+            print_saved();
         }
         ["dpi-stage", stage, path, "--dry-run"] => {
             let profile = Profile::load(Path::new(path))?;
@@ -101,11 +101,8 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         }
         ["dpi-stage", stage, path, "--device", node, "--apply"] => {
             let profile = Profile::load(Path::new(path))?;
-            let confirmation = select(node)?.set_dpi_stage(&profile, parse_stage(stage)?)?;
-            print_saved(
-                &format!("DPI stage {stage} and the DPI settings of the profile"),
-                confirmation,
-            );
+            select(node)?.set_dpi_stage(&profile, parse_stage(stage)?)?;
+            print_saved();
         }
         ["watch-dpi", "--device", node, tail @ ..] if tail.len() <= 1 => {
             let seconds = tail.first().unwrap_or(&"30").parse::<u64>()?;
@@ -125,20 +122,13 @@ fn prepare_file(path: &str) -> Result<PreparedProfile, String> {
     let profile = Profile::load(Path::new(path))?;
     let prepared = PreparedProfile::new(&profile)?;
     if let Some(distance) = profile.advanced.lift_off_mm {
-        eprintln!(
-            "Warning: this mouse has no adjustable lift-off distance. The {distance} mm setting is left out."
-        );
+        eprintln!("Not sent: lift-off distance {distance} mm. This mouse cannot change it.");
     }
     Ok(prepared)
 }
 
-fn print_saved(settings: &str, confirmation: Confirmation) {
-    match confirmation {
-        Confirmation::ReadBack => println!("Saved to the mouse and read back: {settings}."),
-        Confirmation::Receipt => {
-            println!("The mouse confirmed {settings}. They were not read back.");
-        }
-    }
+fn print_saved() {
+    println!("Saved to the mouse.");
 }
 
 fn print_report(report: &tanto_driver::protocol::Report) {
@@ -158,11 +148,10 @@ fn select(node: &str) -> Result<Device, Box<dyn std::error::Error>> {
             .filter(|device| device.supports_configuration())
             .collect();
         return match devices.len() {
-            0 => Err("No Tanto T4 that can be configured is connected over Bluetooth.".into()),
+            0 => Err("No mouse is connected over Bluetooth.".into()),
             1 => Ok(Device::Bluetooth(devices.remove(0))),
             _ => Err(
-                "Several Tanto T4 mice are connected over Bluetooth. Disconnect the others first."
-                    .into(),
+                "Several mice are connected over Bluetooth. Disconnect the others first.".into(),
             ),
         };
     }
@@ -172,9 +161,7 @@ fn select(node: &str) -> Result<Device, Box<dyn std::error::Error>> {
             device.supports_configuration() && device.configuration_node() == Some(Path::new(node))
         })
         .map(Device::Usb)
-        .ok_or_else(|| {
-            "No matching USB configuration interface. Run tantoctl info to find it.".into()
-        })
+        .ok_or_else(|| "This mouse was not found. Run tantoctl info to list them.".into())
 }
 
 fn info() {
@@ -195,7 +182,7 @@ fn info() {
                 println!();
             }
         }
-        Err(error) => eprintln!("USB discovery unavailable: {error}"),
+        Err(error) => eprintln!("Could not look for USB mice: {error}"),
     }
     match discover_bluetooth() {
         Ok(devices) => {
@@ -221,6 +208,6 @@ fn info() {
         Err(error) => eprintln!("{error}"),
     }
     if !found {
-        println!("No Fury Tanto T4 detected.");
+        println!("No mouse found.");
     }
 }

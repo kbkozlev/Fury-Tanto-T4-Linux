@@ -20,6 +20,7 @@ AppTest {
         setSleep(60)
         compare(sentReports(), [power])
         compare(control("notice").visible, false)
+        tryCompare(control("statusMessage"), "text", "Saved to the mouse.")
     }
 
     function test_unchanged_value_is_not_sent() {
@@ -30,7 +31,23 @@ AppTest {
     function test_profile_sends_every_block() {
         app.openMain()
         compare(sentReports(), [dpi, power, polling, buttons])
+        tryCompare(control("notice"), "message", "“Main” applied.")
         compare(control("notice").warning, false)
+    }
+
+    function test_profile_says_why_it_was_not_applied() {
+        editor.mouseAsleep = true
+        app.openMain()
+        tryCompare(control("notice"), "message", "“Main” not applied. The mouse is not answering. Move it to wake it.")
+        compare(control("notice").warning, true)
+    }
+
+    function test_profile_without_a_mouse_is_not_applied() {
+        connectMouse(null)
+        app.openMain()
+        compare(control("notice").message, "Not applied. Connect the mouse.")
+        compare(control("notice").warning, true)
+        verifyNothingSent()
     }
 
     function test_bluetooth_leaves_out_polling() {
@@ -52,6 +69,7 @@ AppTest {
         editor.failNextWrite = true
         setSleep(60)
         tryCompare(app, "mouseOutdated", true)
+        compare(control("notice").message, "The mouse is not answering. Move it to wake it.")
         compare(control("notice").warning, true)
         editor.writes = []
         verifyNothingSent()
@@ -86,7 +104,7 @@ AppTest {
     }
 
     function verifyConfirmed() {
-        tryCompare(control("notice"), "message", "Your changes were applied to the mouse.")
+        tryCompare(control("notice"), "message", "Saved to the mouse.")
         compare(control("notice").warning, false)
     }
 

@@ -204,7 +204,7 @@ fn prepare_dpi(profile: &Profile) -> Result<Report, String> {
     }
     dpi[24] = profile.active_stage.unwrap_or(dpi[24]);
     if dpi[5] == 0 {
-        return Err("Enable at least one DPI stage before saving to the mouse.".into());
+        return Err("Enable at least one DPI stage.".into());
     }
     if dpi[5] & (1 << (dpi[24] - 1)) == 0 {
         return Err("The active DPI stage must be enabled.".into());
@@ -267,8 +267,16 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
             let code = dpi_index(dpi).ok_or("Unknown temporary DPI.")?;
             [TEMPORARY_DPI_CODE, 0, DPI_CODES[code]]
         } else {
-            ACTIONS.iter().find(|entry| entry.0 == action).and_then(|entry| entry.2)
-                .ok_or_else(|| format!("{}: action {action:#04x} cannot be programmed. Choose a supported action or leave it unset.", BUTTON_NAMES[index]))?
+            ACTIONS
+                .iter()
+                .find(|entry| entry.0 == action)
+                .and_then(|entry| entry.2)
+                .ok_or_else(|| {
+                    format!(
+                        "{}: action {action:#04x} cannot be programmed. Choose another one.",
+                        BUTTON_NAMES[index]
+                    )
+                })?
         };
         let start = 3 + slot * 3;
         buttons[start..start + 3].copy_from_slice(&wire);
@@ -278,7 +286,7 @@ fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
         .iter()
         .any(|slot| buttons[3 + slot * 3] == LEFT_CLICK_CODE)
     {
-        return Err("At least one button must be set to Left click.".into());
+        return Err("One button must be Left click.".into());
     }
     set_checksum(&mut buttons);
     Ok(Report::Buttons(buttons))
@@ -359,12 +367,12 @@ fn prepare_macro(entry: &Macro, slot: u8, repeat: MacroRepeat) -> Result<Report,
     }
     if let Some(code) = held.first() {
         return Err(format!(
-            "{} is pressed but not released, so it would stay held.",
+            "{} is pressed but not released.",
             macro_key_name(*code)
         ));
     }
     if steps.len() > MACRO_MAX_STEPS {
-        return Err("it is too long for the mouse. Use fewer steps or shorter delays.".into());
+        return Err("it is too long. Use fewer steps or shorter delays.".into());
     }
     let mut bytes = [0; 131];
     let (mode, count) = match repeat {

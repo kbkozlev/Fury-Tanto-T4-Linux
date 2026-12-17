@@ -117,7 +117,7 @@ usages, named after the US keyboard layout:
   again to reapply it. No settings are written when the app starts, so the mouse
   keeps its settings until you edit something or choose a profile.
 - If no writable mouse is connected or a transfer fails, the footer shows
-  **Not applied to mouse**. Use **Apply now**, or make another edit, to send
+  **Not applied**. Use **Apply now**, or make another edit, to send
   the waiting settings.
 - Each report replaces a complete block. Unset fields use the built-in Main
   write templates, not retained device values. Writes wait for a matching

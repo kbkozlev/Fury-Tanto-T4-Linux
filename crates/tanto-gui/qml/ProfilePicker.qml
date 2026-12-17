@@ -179,7 +179,7 @@ WorkbenchButton {
                     text: "Add folder…"
                     ToolTip.visible: hovered
                     ToolTip.delay: 450
-                    ToolTip.text: "List every Tanto profile in a folder."
+                    ToolTip.text: "Add all profiles in a folder."
                     onClicked: {
                         profilesPopup.close()
                         controller.chooseFile("folder")
@@ -192,7 +192,7 @@ WorkbenchButton {
                 text: "Export for Windows…"
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Save the current settings as a .pro file for the Windows app."
+                ToolTip.text: "Save as a .pro file for the Windows app."
                 onClicked: {
                     profilesPopup.close()
                     controller.chooseFile("export-profile")

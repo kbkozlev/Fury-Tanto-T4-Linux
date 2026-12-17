@@ -32,14 +32,14 @@ Dialog {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             font.weight: Font.DemiBold
-            text: "“" + (removeProfileDialog.entry?.name ?? "") + "” is the active profile. If you remove it, Main will be applied to the mouse instead."
-                + (app.dirty || app.macroChanged ? " Your unsaved edits will be lost." : "")
+            text: "Main is applied instead."
+                + (app.dirty || app.macroChanged ? " Unsaved edits are lost." : "")
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: "Remove “" + (removeProfileDialog.entry?.name ?? "") + "” from the list only, or also move its file to Trash?"
+            text: "Remove “" + (removeProfileDialog.entry?.name ?? "") + "” from the list, or also move its file to Trash?"
         }
         Label {
             Layout.fillWidth: true

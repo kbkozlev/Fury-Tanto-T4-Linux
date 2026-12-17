@@ -73,7 +73,7 @@ QtObject {
             const silent = editor.mouseAsleep
             const failed = editor.failNextWrite || silent
             editor.failNextWrite = false
-            editor.status = failed ? "The mouse did not answer." : "Written."
+            editor.status = failed ? "The mouse is not answering. Move it to wake it." : "Saved to the mouse."
             if (failed)
                 editor.writeFailed(editor.status, silent)
             editor.busy = false
@@ -173,7 +173,7 @@ QtObject {
     function renameProfile(url, name) {
         const target = url.toString().replace(/[^/]+$/, name + ".json")
         if (files[target] !== undefined) {
-            status = "A profile with this name already exists in the folder."
+            status = "A profile with this name already exists."
             return ""
         }
         const renamed = Object.assign({}, files)
