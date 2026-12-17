@@ -17,7 +17,9 @@ Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
 Recommends:     qt6-qtwayland
 Requires:       glib2
-Requires:       kdialog
+Requires:       xdg-desktop-portal
+# Shows the dialogs on desktops without a portal of their own.
+Recommends:     xdg-desktop-portal-gtk
 Requires:       systemd-udev
 
 %description

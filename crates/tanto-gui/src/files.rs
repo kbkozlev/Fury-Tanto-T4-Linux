@@ -1,4 +1,4 @@
-use std::io;
+use crate::portal::{self, Dialog, Mode};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -86,66 +86,44 @@ impl Picker {
         }
     }
 
+    /// Show the file dialog of the desktop. `None` means that the user cancelled.
     pub fn pick(self, start: &Path) -> Result<Option<PathBuf>, String> {
+        portal::choose(&self.dialog(), start)
+    }
+
+    fn dialog(self) -> Dialog {
         let (mode, title, filter) = match self {
             Self::OpenProfile => (
-                "--getopenfilename",
+                Mode::Open,
                 "Open Tanto profile",
-                Some("Tanto profiles (*.json *.pro *.JSON *.PRO)"),
+                Some(("Tanto profiles", &["json", "pro"][..])),
             ),
             Self::SaveProfile => (
-                "--getsavefilename",
+                Mode::Save,
                 "Save Tanto profile",
-                Some("Tanto profiles (*.json *.JSON)"),
+                Some(("Tanto profiles", &["json"][..])),
             ),
-            Self::AddFolder => (
-                "--getexistingdirectory",
-                "Add folder of Tanto profiles",
-                None,
-            ),
+            Self::AddFolder => (Mode::Folder, "Add folder of Tanto profiles", None),
             Self::ImportMacro => (
-                "--getopenfilename",
+                Mode::Open,
                 "Import Windows macro",
-                Some("Windows macros (*.macro *.MACRO)"),
+                Some(("Windows macros", &["macro"][..])),
             ),
             Self::ExportMacro => (
-                "--getsavefilename",
+                Mode::Save,
                 "Export Windows macro",
-                Some("Windows macros (*.macro *.MACRO)"),
+                Some(("Windows macros", &["macro"][..])),
             ),
             Self::ExportProfile => (
-                "--getsavefilename",
+                Mode::Save,
                 "Export Windows profile",
-                Some("Windows profiles (*.pro *.PRO)"),
+                Some(("Windows profiles", &["pro"][..])),
             ),
         };
-
-        // On Plasma KDialog uses the Qt KDE platform integration for the file browser.
-        let output = Command::new("kdialog")
-            .env("QT_QPA_PLATFORMTHEME", "kde")
-            .args(["--title", title, mode])
-            .arg(start)
-            .args(filter)
-            .output()
-            .map_err(|error| {
-                if error.kind() == io::ErrorKind::NotFound {
-                    "Install kdialog to choose files.".into()
-                } else {
-                    format!("Could not open the file dialog: {error}")
-                }
-            })?;
-        match output.status.code() {
-            Some(0) => {
-                let path = String::from_utf8(output.stdout)
-                    .map_err(|_| "The file name is not valid UTF-8.")?;
-                let path = PathBuf::from(path.strip_suffix('\n').unwrap_or(&path));
-                if !path.is_absolute() {
-                    return Err("Choose a file on this computer.".into());
-                }
-                Ok(Some(path))
-            }
-            Some(1) => Ok(None), // The user cancelled.
-            _ => Err("The file dialog closed unexpectedly.".into()),
+        Dialog {
+            mode,
+            title,
+            filter,
         }
     }
 }

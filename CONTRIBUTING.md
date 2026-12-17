@@ -41,8 +41,8 @@ app. The full desktop build needs Qt 6.5+ (including the Qt Quick Controls
 and Layouts QML modules), a C++17 compiler and `qmake` for the CXX-Qt bridge. On
 Fedora the relevant packages are `cargo`, `gcc-c++`, `qt6-qtbase-devel`,
 `qt6-qtdeclarative-devel`, and the `qt6-qtsvg` runtime for the mouse diagram.
-The desktop app uses `kdialog` with the KDE Plasma Qt platform theme for
-its file pickers and `gio` (Fedora's `glib2` package) to move files to Trash.
+The desktop app uses the XDG desktop portal for its file dialogs, so it shows the one
+of your desktop, and `gio` (Fedora's `glib2` package) to move files to Trash.
 If another Qt version is first on PATH, set
 `QMAKE=/path/to/qt6/bin/qmake`.
 
