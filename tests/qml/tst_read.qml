@@ -33,6 +33,48 @@ AppTest {
         compare(sentWrites()[0].profile.polling_hz, 250)
     }
 
+    function test_macro_on_the_mouse_is_chosen() {
+        const profile = mouseProfile()
+        profile.macros = [
+            {
+                name: "Greeting",
+                events: [
+                    {
+                        code: 4,
+                        pressed: true,
+                        delay_ms: 10
+                    },
+                    {
+                        code: 4,
+                        pressed: false,
+                        delay_ms: 10
+                    }
+                ]
+            }
+        ]
+        profile.forward_action = 17
+        profile.macro_bindings[4] = "Greeting"
+        editor.onMouse = {
+            source: "mouse",
+            profile: profile
+        }
+        connectMouse(editor.readableUsb)
+        tryCompare(app, "profileName", "Mouse settings")
+        const choice = control("macroChoice4").picker
+        compare(choice.displayText, "Greeting")
+        app.selectMacro(0)
+        click("openMacroManager")
+        compare(control("macroPicker").displayText, "Greeting")
+        // It stays chosen when something else changes, and when the list gets longer.
+        app.edit(updated => updated.advanced.sleep_seconds = 60, power)
+        compare(choice.displayText, "Greeting")
+        app.edit(updated => updated.macros.unshift({
+                name: "Another",
+                events: profile.macros[0].events
+            }))
+        compare(choice.displayText, "Greeting")
+    }
+
     function test_saved_profile_is_recognised() {
         const url = "file:///profiles/work.json"
         connectReadable("file", url)
