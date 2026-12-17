@@ -168,6 +168,9 @@ WorkbenchButton {
                     objectName: "openProfileButton"
                     Layout.fillWidth: true
                     text: "Open / import…"
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 450
+                    ToolTip.text: "Open a profile from a file (Ctrl+O)."
                     onClicked: {
                         profilesPopup.close()
                         app.requestDiscard("open")

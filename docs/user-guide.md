@@ -112,6 +112,10 @@ usages, named after the US keyboard layout:
 - Every change is applied to the mouse automatically after a short pause, and
   only the edited settings block is sent. Slider drags are grouped into a
   single write, and typed values are applied when the field is committed.
+- The arrows in the top bar, or Ctrl+Z and Ctrl+Shift+Z, undo and redo your changes and
+  send the result to the mouse. Dragging a slider is one step. Loading another profile,
+  or reading other settings from the mouse, starts over. While you type in a field, the
+  keys undo your typing instead.
 - Loading a profile, including the built-in **Main**, applies all of its
   settings and shows a message with the result. Choose the current profile
   again to reapply it. No settings are written when the app starts, so the mouse
@@ -151,7 +155,8 @@ usages, named after the US keyboard layout:
 
 ## Profiles
 
-- **Save profile**, next to the profile selector, writes only a local file.
+- **Save profile** (Ctrl+S), next to the profile selector, writes only a local file.
+  Ctrl+O opens a profile.
 - The profile menu remembers files opened or saved in the app. It also holds
   **Open / import…** and **Add folder…**. Use **Add folder…** to list existing
   Tanto profiles at once without copying them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
