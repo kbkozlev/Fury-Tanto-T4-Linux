@@ -1,61 +1,245 @@
 # User guide
 
-Button assignments and macros are on the left, and the profile selector is in
-the top bar. Click a numbered control on the mouse diagram to open its
-assignment menu. The right-hand panels hold DPI, polling rate, power, and sensor
-controls.
+How to set up the Fury Tanto T4 Wireless with the app.
 
-The **ⓘ** button in the top bar shows the version of the app, with links to this
-guide and for reporting a problem.
+**Contents**
 
-## Buttons and shortcuts
+- [First steps](#first-steps)
+- [Change what a button does](#change-what-a-button-does)
+- [Create a macro](#create-a-macro)
+- [Set the DPI](#set-the-dpi)
+- [Change other settings](#change-other-settings)
+- [Undo a change](#undo-a-change)
+- [Work with profiles](#work-with-profiles)
+- [Move settings to or from the Windows app](#move-settings-to-or-from-the-windows-app)
+- [Use the mouse over Bluetooth](#use-the-mouse-over-bluetooth)
+- [Troubleshooting](#troubleshooting)
+- [Macro code](#macro-code)
 
-- Button actions are grouped into submenus: Main functions, Scroll wheel, DPI,
-  Shortcuts, Media, Browser and Applications. A check mark shows the current
-  action and its submenu. A button that a profile leaves unset shows the Main
-  action it uses.
-- Buttons can send ready-made shortcuts such as **Copy (Ctrl+C)**, or a
-  **Custom shortcut** with any of Ctrl, Shift, Alt and Meta plus one key. What a
-  shortcut does depends on your desktop. They have not all been tried on a mouse yet.
-- **Repeated click** sends left clicks for as long as you hold the button, about 13
-  per second.
-- **Temporary DPI**, under DPI, changes the pointer speed while you hold the button,
-  for example to aim slowly. Choose 50 to 10,000 DPI with the slider or the field
-  below the button. Profiles from the Windows app use 150 DPI.
-- At least one button must be set to **Left click**. To move it, assign it to
-  another button first.
-- Unsupported imported actions are kept in the local profile but cannot be sent to
-  the mouse yet. A button set to one stops the whole button block from being
-  applied; the other settings still are.
+You can also do most of this from a terminal or a script, with
+[`tantoctl`](tantoctl.md).
 
-## Macros
+## First steps
 
-- Create macros in the **Macro manager**, in three ways that you can switch between
-  at any time:
-  - **Steps** is a list. Choose a key or a click and add it, then change, move or
-    delete single steps. For Shift+A, move the press of Shift above A.
-  - **Record** listens while you press keys, and while you click in its area. Delays
-    are kept as recorded, set to one value, or raised to a minimum. When you stop,
-    the recording replaces the current steps, and you can change them.
-    Only the app's own window is recorded: programs cannot read keys from other
-    windows on Wayland. Shortcuts that your desktop uses itself are not recorded.
-  - **Code** shows the same macro as text, to type, paste or copy. See
-    [Macro code](#macro-code).
-- Set a button to **Macro**, then choose the macro and how often it runs: a number
-  of times, until any mouse button is pressed, or while you hold the button.
-- The mouse stores its own copy and plays it without the app. When you change a
-  macro that a button uses, the app sends it again.
-- A macro has up to 46 steps, with delays in steps of 10 ms. Several very long
-  delays can make it too long for the mouse; the macro manager says so. The mouse
-  plays macros about 4% faster than set. Every pressed key must also be released.
-- **Export .macro…** saves the selected macro as a file for the Windows app, and
-  **Import .macro…** opens one. The Windows app shows at most 20 characters of the
-  name. How often a macro runs belongs to the button, so it is not part of the file.
+1. Connect the mouse with the cable, the 2.4 GHz receiver or Bluetooth. Pair Bluetooth in
+   the settings of your desktop.
+2. Open **Fury Tanto T4**. The app finds the mouse by itself. The top bar shows the
+   connection, with a green dot, and the battery level.
+3. Change a setting. The app sends it to the mouse after a moment, and the line at the
+   bottom says **Saved to the mouse.**
 
-### Macro code
+The mouse stores its settings itself. They keep working when the app is closed, and on
+other computers.
 
-Use this format to write a macro with a script or an AI assistant, and paste the
-result. Each line is one step with three parts, separated by spaces:
+Over the cable and the receiver, the app first shows what is on the mouse. If that is one
+of your profiles, the app shows its name, otherwise **Mouse settings**. Starting the app
+changes nothing on the mouse.
+
+If the mouse is connected in several ways, choose one in the top bar. The arrow **↻**
+looks for the mouse and reads its settings again.
+
+## Change what a button does
+
+Click the button on the picture of the mouse, or its field on the left, and choose an
+action.
+
+| Action | What it does |
+| --- | --- |
+| **Repeated click** | Sends left clicks while you hold the button, about 13 per second |
+| **Temporary DPI** | Changes the pointer speed while you hold the button, for example to aim slowly. Set the DPI below the button |
+| **Custom shortcut…** | Presses any of Ctrl, Shift, Alt and Meta together with one key. Meta is the Windows key |
+| **Macro** | Plays a [macro](#create-a-macro) |
+
+What a shortcut does depends on your desktop and the program in use.
+
+One button must always be **Left click**. To move it, first set another button to it.
+
+## Create a macro
+
+A macro is a list of up to 46 steps. Each step presses or releases a key or mouse button
+and then waits.
+
+1. Click **Macro manager…** and type a name.
+2. Add the steps in one of these ways:
+   - **Steps:** choose a key or click and press **Add press and release**. Then change, move
+     or delete single steps. For Shift+A, move the press of Shift above the one of A.
+   - **Record:** press **Start recording**, type, and stop. The recording replaces the
+     steps. Shortcuts that your desktop uses itself cannot be recorded.
+   - **Code:** type or paste the steps as text. See [Macro code](#macro-code).
+3. Click **Keep macro in profile**, then **Done**.
+4. Set a mouse button to **Macro**. Below it, choose the macro and how often it runs: a
+   number of times, until any mouse button is pressed, or while you hold the button.
+
+If the mouse cannot play a macro, the macro manager says why. Each key that is pressed must
+also be released, and very long delays may not fit. The mouse rounds delays to 10 ms and
+plays macros about 4% faster than set.
+
+## Set the DPI
+
+The DPI is the speed of the pointer. The mouse has seven stages that you can switch between.
+
+- **Change a stage:** drag its slider, or type a number from 50 to 12,000 below it.
+- **Leave out a stage:** clear its checkbox. Its number is kept.
+- **Switch the stage:** press the DPI button of the mouse. The app marks the stage in use
+  in green.
+- **Switch without a DPI button:** if no button changes the DPI, each stage in the app has
+  an **Apply** button.
+
+## Change other settings
+
+| Setting | What it does |
+| --- | --- |
+| **Polling rate** | How often the mouse reports its position. Higher is smoother but uses more battery |
+| **Sleep** | How long the mouse waits without movement before it sleeps |
+| **Hibernation** | How long it then sleeps before it turns its radio off. Move the mouse to wake it |
+| **Debounce** | Stops one press from counting as two clicks. Raise it if that happens |
+| **Jitter control** | Smooths out small, shaky movements |
+| **Angle snapping** | Straightens movements that are nearly horizontal or vertical |
+
+Pointer speed, acceleration and scrolling belong to your desktop. On KDE Plasma and GNOME,
+**Open mouse settings…** under **Pointer** opens the right page.
+
+## Undo a change
+
+Use the arrows in the top bar, or Ctrl+Z to undo and Ctrl+Shift+Z to redo. This also
+changes the mouse back. Loading another profile clears the steps.
+
+While you type in a field, the keys undo your typing instead.
+
+To go back to the settings the app came with, choose the profile **Main**.
+
+## Work with profiles
+
+A profile is a file with all settings. The profile list is in the top bar.
+
+- **Save:** click **Save profile…** or press Ctrl+S. "Unsaved" at the bottom means that
+  the mouse has your changes, but no file does.
+- **Switch:** choose a profile from the list. All its settings are sent to the mouse.
+  Choose the same one again to send it again.
+- **Open a file:** click **Open / import…** or press Ctrl+O. **Add folder…** adds all
+  profiles of a folder to the list.
+- **Rename:** click the pencil. The file is renamed too.
+- **Remove:** click the trash can. You can take the profile off the list or also move its
+  file to the Trash. If it is in use, **Main** is applied instead.
+
+**Main** is built in and cannot be changed or removed. To keep changes to it, save them as
+a profile of your own. The app suggests the folder `~/.local/share/tanto-t4/profiles`.
+
+## Move settings to or from the Windows app
+
+- **Profiles:** open a `.pro` file with **Open / import…**. To save one, choose **Export
+  for Windows…** in the profile list.
+- **Macros:** use **Import .macro…** and **Export .macro…** in the macro manager.
+
+Keep saving your profiles in the app as well, because files for Windows cannot hold
+everything:
+
+- Temporary DPI is always 150.
+- Only macros that a button uses are included.
+- The names of macros are cut after 20 characters.
+
+The app tells you when one of these applies.
+
+## Use the mouse over Bluetooth
+
+Everything works except for two limits of the mouse:
+
+- **The app cannot read the settings.** The ones it shows may differ from those on the
+  mouse, and your change may replace others with the ones shown. The app therefore asks
+  before the first change. To be safe, first choose the profile that you want on the mouse.
+- **The polling rate is always about 133 Hz.** Use the cable or the receiver for a higher
+  one.
+
+After a while without movement, the mouse disconnects. Move it, and it connects again.
+
+The **mode** button on the bottom of the mouse switches between two Bluetooth devices. The
+settings are the same for both.
+
+## Troubleshooting
+
+### The mouse is not found
+
+The app says **No mouse found.**
+
+- Check that the mouse is switched on and charged.
+- Cable: use one that can transfer data, not only charge.
+- Receiver: plug it directly into the computer, and move the mouse.
+- Bluetooth: pair the mouse in the settings of your desktop first. The app lists only
+  paired mice.
+- Press **↻**.
+
+### No access to the mouse
+
+The app says **No access to the mouse. Reconnect it.** This happens when the mouse was
+plugged in while you installed the app.
+
+Unplug the cable or the receiver and plug it in again. The message goes away by itself. Do
+not start the app with `sudo`.
+
+If you built the app yourself, also
+[install the access rule](tantoctl.md#no-access-to-the-mouse).
+
+### The mouse is not answering
+
+It is asleep, switched off or too far away. Move it to wake it. The app then sends the
+waiting settings by itself.
+
+If the bottom line says **Not applied**, some settings are still waiting. Click **Apply
+now**. Over the receiver, a transfer sometimes gets lost. The app tries several times, so
+if it still fails, move the receiver closer or use the cable.
+
+**Another program is using the mouse.** means that `tantoctl` or a second window of the app
+is sending settings. Try again in a moment.
+
+### The app shows other settings than the mouse has
+
+Over Bluetooth this is normal, because the app [cannot read the
+mouse](#use-the-mouse-over-bluetooth). Choose a profile to send all its settings.
+
+Over the cable or the receiver, press **↻**. The app does not replace changes that you have
+not saved, so save them first.
+
+### A button does not do what I set
+
+- Look for **Not applied** in the bottom line.
+- A shortcut may mean something else on your desktop, or nothing. Press it on the keyboard
+  to compare.
+- "local only" after an action means that it came from an imported file and the mouse
+  does not support it. No button changes are sent until you replace it.
+- A button set to **Macro** keeps its old action until you choose a macro below it.
+
+### A macro does not play correctly
+
+- Choose the macro again below the button, so that it is sent again.
+- If a program misses keys, use longer delays, such as 50 ms.
+- Macros use the key positions of a US keyboard. With another layout, some keys give other
+  characters.
+- A macro without a name on the mouse is shown with the name of its button. Versions up to
+  1.5 did not store names.
+
+### No file window opens
+
+The app says **Install the xdg-desktop-portal of your desktop to choose files.** Install
+`xdg-desktop-portal-kde`, `xdg-desktop-portal-gnome` or, for other desktops,
+`xdg-desktop-portal-gtk`. Then log out and in again.
+
+### Report a problem
+
+Look through the [open issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues)
+first. If yours is not there,
+[open a new one](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues/new) with:
+
+- what you did, what you expected and what happened
+- the message of the app, word for word
+- the version of the app, which the **ⓘ** button shows
+- your distribution and desktop, such as Fedora 45 with KDE Plasma
+- the connection: cable, receiver or Bluetooth
+- what `tantoctl info` prints in a terminal
+
+## Macro code
+
+Use this format to write a macro with a script or an AI assistant, and paste it under
+**Code** in the macro manager. Each line is one step with three parts:
 
 ```text
 press 0xE1 30
@@ -67,11 +251,11 @@ release 0xE1 30
 This types a capital A. The parts are:
 
 1. `press` or `release`.
-2. The key as a hex code that starts with `0x`.
+2. The key as a code that starts with `0x`.
 3. The time to wait after this step in milliseconds, 0–65535.
 
-Comments and other text are not allowed. Empty lines are ignored. Key codes are HID
-usages, named after the US keyboard layout:
+Comments and other text are not allowed. Empty lines are ignored. The keys are named as on
+a US keyboard:
 
 | Keys | Codes |
 | --- | --- |
@@ -91,127 +275,3 @@ usages, named after the US keyboard layout:
 | Right Ctrl, Shift, Alt, Meta | `0xE4`, `0xE5`, `0xE6`, `0xE7` |
 | Left, right, middle click | `0xF1`, `0xF2`, `0xF3` |
 | Mouse back, forward | `0xF4`, `0xF5` |
-
-## DPI
-
-- Use the checkbox above each DPI slider to include or skip that stage when
-  cycling DPI. Disabling a stage keeps its DPI value. If you disable the active
-  stage, the first enabled stage takes over. At least one configured stage must
-  be enabled to write a DPI configuration to the mouse.
-- Press the mouse's DPI button to see the last stage it reported. The light green outline shows that stage; the darker green
-  outline shows the field being edited. A notification does not read the DPI
-  value or change the local profile's startup stage.
-- Editing DPI settings keeps the mouse on the stage it is using. If the app does
-  not know that stage yet, the mouse switches to the stage you edit. Loading a
-  profile switches to the profile's startup stage.
-- If no mouse button is set to Cycle, Increase or Decrease DPI, each stage has an
-  **Apply** button that switches the mouse to it. This does not change the profile.
-
-## Applying changes
-
-- Every change is applied to the mouse automatically after a short pause, and
-  only the edited settings block is sent. Slider drags are grouped into a
-  single write, and typed values are applied when the field is committed.
-- The arrows in the top bar, or Ctrl+Z and Ctrl+Shift+Z, undo and redo your changes and
-  send the result to the mouse. Dragging a slider is one step. Loading another profile,
-  or reading other settings from the mouse, starts over. While you type in a field, the
-  keys undo your typing instead.
-- Loading a profile, including the built-in **Main**, applies all of its
-  settings and shows a message with the result. Choose the current profile
-  again to reapply it. No settings are written when the app starts, so the mouse
-  keeps its settings until you edit something or choose a profile.
-- **No access to the mouse. Reconnect it.** appears when the mouse was already plugged in
-  while the app was installed. Unplug the cable or the receiver and plug it in again; the
-  message then goes away by itself.
-- If no writable mouse is connected or a transfer fails, the footer shows
-  **Not applied**. Use **Apply now**, or make another edit, to send
-  the waiting settings.
-- Each report replaces a complete block. Unset fields use the built-in Main
-  write templates, not retained device values. Writes wait for a matching
-  device receipt and pause 500 ms between blocks. The receiver
-  sometimes loses a report or its receipt. The app then reads the block back, and
-  sends it again if it is not stored, up to five times in all. After that, or when a transfer fails, the queue stops until you
-  retry. Over the cable and the receiver, each block is also read back from the mouse
-  and compared. If it differs, it is sent again. Over Bluetooth,
-  the app relies on the receipt alone.
-- A mouse that has not been used for the sleep time and the hibernation time
-  together turns its radio off. Over the receiver the app then says that the mouse
-  is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
-  the app sends the waiting settings by itself. Over the cable it stays awake.
-- Over the cable and the receiver, the app reads the settings stored in the mouse when
-  it connects and shows them. If they match Main or a saved profile, it shows that one;
-  otherwise they appear as **Mouse settings**. Nothing is sent to the mouse for this,
-  and changes that you have not saved or sent yet are never replaced. The refresh
-  button reads them again.
-- The mouse cannot be read over Bluetooth, and the app shows a warning there. Choose the
-  profile that is on the mouse before you change something: an edit replaces all button,
-  DPI or power settings with the ones shown. The app asks before the first change, once for
-  each mouse until you close the app. **Use these settings** sends the change, **Cancel**
-  takes it back. It does not ask after you have applied a profile, because it then knows
-  what is on the mouse.
-- Macros are read with their steps and the first
-  20 letters of their name. Macros saved to the mouse by version 1.5 or older have no
-  name there and are named after their button.
-
-## Profiles
-
-- **Save profile** (Ctrl+S), next to the profile selector, writes only a local file.
-  Ctrl+O opens a profile.
-- The profile menu remembers files opened or saved in the app. It also holds
-  **Open / import…** and **Add folder…**. Use **Add folder…** to list existing
-  Tanto profiles at once without copying them. The default save directory is `$XDG_DATA_HOME/tanto-t4/profiles`
-  (normally `~/.local/share/tanto-t4/profiles`).
-- Use the pencil icon to rename a profile. Its file is renamed too and stays in the
-  same folder. An existing file is never replaced, and nothing is sent to the mouse.
-  The app always shows names with a capital first letter, whatever the file is called.
-- Use the trash icon to remove a profile from the list without changing its
-  file, or to move the file to the desktop Trash. Opening a hidden profile
-  again puts it back in the list. Removing the profile in use asks for
-  confirmation and then applies Main. The built-in Main preset cannot be
-  removed.
-- Open the existing Tanto Linux JSON format or import Windows v1.1 `.pro`
-  and `.macro` files. Older profiles with an eighth stage keep stages 1–7.
-  If the removed stage was active, the first enabled stage is selected, or
-  the selection is cleared if none are enabled.
-- **Export for Windows…** in the profile menu saves the current settings as a `.pro`
-  file for the Windows app. It suggests the name of the profile. Keep saving your
-  profiles as JSON as well, because `.pro` cannot hold everything: the temporary DPI is
-  always 150 there, only macros that a button uses are included, and their names are cut
-  after 20 characters. The app says when one of these applies.
-
-## Connections
-
-- Wired USB and the **2.4 GHz receiver** use the same report layouts for DPI
-  (including angle snapping and jitter), power (including debounce), polling
-  and buttons. A receiver that does not advertise the expected power report
-  still writes DPI, polling and buttons, using Main's sensor settings.
-- **Bluetooth** takes the same DPI, power and button reports, through BlueZ. The
-  mouse must be paired and connected. The polling rate
-  cannot be changed over Bluetooth: the mouse always sends about 133 updates per
-  second there, whatever the setting. That control is turned off; use the cable or
-  the receiver for higher rates. The live DPI stage is shown for a connected mouse.
-- The app notices by itself when you connect or disconnect the cable, the receiver
-  or a paired Bluetooth mouse, and selects the cable first. Changes that were still
-  waiting are sent to the new connection only after you choose **Apply now**. When
-  the same Bluetooth mouse comes back, they are sent by themselves.
-- The **battery level**, and whether the mouse is charging, are shown next to the
-  selected mouse on every connection. The mouse reports them every few seconds.
-- Pointer speed, acceleration and scrolling are set in your desktop, not in the mouse.
-  **Open mouse settings…** under **Pointer** opens that page on KDE Plasma and GNOME.
-- The mouse ignores a different lift-off distance, so the app has no setting for it. A value from an imported profile stays in the file but is never sent, and `tantoctl` prints a warning.
-
-## Command line
-
-`tantoctl` does the same from a terminal or a script: it lists the mice, reads the
-settings of the mouse, applies profiles, sets the polling rate and switches the DPI stage.
-The [tantoctl guide](tantoctl.md) explains every command, with examples and the format of
-profile files. `man tantoctl` is a short version of it.
-
-## What has been tested on a mouse
-
-- **USB and 2.4 GHz receiver:** 800, 1600 and 3200 DPI, polling at 500 and
-  1000 Hz, and the side buttons. Part of this comes from the
-  [libratbag driver proposal](https://github.com/libratbag/libratbag/pull/1897).
-- **Bluetooth:** DPI, power and button settings, and the live DPI stage.
-
-The remaining checks are [open issues](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues?q=is%3Aissue+label%3Atesting).
