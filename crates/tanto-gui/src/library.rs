@@ -85,6 +85,29 @@ impl ProfileLibrary {
         Ok(())
     }
 
+    /// Write a file for the Windows app. A new one stays out of the list, where it would
+    /// look like a second copy of the profile. Opening it adds it.
+    pub fn export<T>(
+        &mut self,
+        path: &Path,
+        write: impl FnOnce(&Path) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let listed = |library: &Self| {
+            path.canonicalize()
+                .ok()
+                .filter(|path| library.entries().contains(path))
+        };
+        let listed_before = listed(self).is_some();
+        let result = write(path)?;
+        if !listed_before {
+            if let Some(path) = listed(self) {
+                // The export worked. At worst, the file is listed.
+                let _ = self.hide(&path);
+            }
+        }
+        Ok(result)
+    }
+
     /// Rename a listed profile's file, keeping its folder and file type.
     pub fn rename(&mut self, path: &Path, name: &str) -> Result<PathBuf, String> {
         if !self.entries().iter().any(|entry| entry == path) {
@@ -303,6 +326,39 @@ mod tests {
         fs::remove_file(&other).unwrap();
         let reused = library.rename(&daily, "Other").unwrap();
         assert_eq!(library.entries(), [reused, renamed]);
+        fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn exported_files_are_not_listed_until_they_are_opened() {
+        let scratch =
+            std::env::temp_dir().join(format!("tanto-profile-export-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&scratch);
+        fs::create_dir_all(&scratch).unwrap();
+        let mut library = ProfileLibrary {
+            root: Some(scratch.canonicalize().unwrap()),
+            session_paths: BTreeSet::new(),
+        };
+        let write = |path: &Path| fs::write(path, "x").map_err(|error| error.to_string());
+        let profile = library.picker_folder().join("testing.json");
+        write(&profile).unwrap();
+        library.remember(&profile).unwrap();
+
+        let exported = profile.with_extension("pro");
+        for _ in 0..2 {
+            library.export(&exported, write).unwrap();
+            assert_eq!(library.entries(), std::slice::from_ref(&profile));
+        }
+        library.session_paths.clear();
+        assert_eq!(library.entries(), std::slice::from_ref(&profile));
+
+        // A listed file stays listed when it is replaced.
+        library.remember(&exported).unwrap();
+        library.export(&exported, write).unwrap();
+        assert_eq!(library.entries(), [profile, exported]);
+
+        let failed = library.export(&scratch.join("a.pro"), |_| Err::<(), _>("No.".into()));
+        assert_eq!(failed, Err("No.".into()));
         fs::remove_dir_all(scratch).unwrap();
     }
 }

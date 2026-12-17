@@ -662,10 +662,15 @@ impl ffi::Editor {
         }
     }
 
-    fn export_profile(self: Pin<&mut Self>, url: &QUrl, data: &QString) {
+    fn export_profile(mut self: Pin<&mut Self>, url: &QUrl, data: &QString) {
         let result = local_path(url).and_then(|path| {
             let path = with_extension(path, "pro")?;
-            let lost = export_windows_profile(&decode(data)?, &path)?;
+            let profile = decode(data)?;
+            let lost = self
+                .as_mut()
+                .rust_mut()
+                .library
+                .export(&path, |path| export_windows_profile(&profile, path))?;
             Ok([vec!["Profile exported.".into()], lost].concat().join(" "))
         });
         self.set_status(QString::from(&result.unwrap_or_else(|error| error)));

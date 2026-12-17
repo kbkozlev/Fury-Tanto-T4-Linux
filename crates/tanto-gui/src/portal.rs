@@ -241,6 +241,7 @@ mod tests {
         answer: impl FnOnce(&Connection, &Message) + Send + 'static,
     ) -> (Result<Option<PathBuf>, String>, Asked) {
         let (ours, theirs) = UnixStream::pair().unwrap();
+        let (ready, listening) = std::sync::mpsc::channel();
         let portal = thread::spawn(move || {
             let connection = Builder::unix_stream(theirs)
                 .server(Guid::generate())
@@ -248,7 +249,9 @@ mod tests {
                 .p2p()
                 .build()
                 .unwrap();
-            let call = MessageIterator::from(&connection).next().unwrap().unwrap();
+            let mut calls = MessageIterator::from(&connection);
+            ready.send(()).unwrap();
+            let call = calls.next().unwrap().unwrap();
             let header = call.header();
             assert_eq!(header.destination().unwrap().as_str(), PORTAL);
             assert_eq!(header.path().unwrap().as_str(), PORTAL_PATH);
@@ -261,6 +264,8 @@ mod tests {
             (method, title, options)
         });
         let connection = Builder::unix_stream(ours).p2p().build().unwrap();
+        // A call that arrives before the portal listens would be lost.
+        listening.recv().unwrap();
         let result = ask(&connection, dialog, Path::new(start), "wayland:test");
         (result, portal.join().unwrap())
     }
