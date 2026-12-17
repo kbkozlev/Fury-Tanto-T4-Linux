@@ -169,5 +169,43 @@ AppTest {
         connectMouse(editor.bluetooth)
         wait(50)
         compare(editor.reads, 0)
+        compare(app.profileName, "Main")
+    }
+
+    function connectBluetooth(source, url = "") {
+        editor.lastKnown = {
+            source: source,
+            url: url,
+            profile: mouseProfile()
+        }
+        connectMouse(editor.bluetooth)
+        tryCompare(editor, "busy", false)
+        wait(50)
+    }
+
+    function test_bluetooth_shows_the_last_known_settings() {
+        connectBluetooth("last-known")
+        compare(app.profileName, "Last known settings")
+        compare(app.dirty, false)
+        verifyNothingSent()
+        // The next edit changes these settings, not those of Main.
+        app.edit(profile => profile.advanced.sleep_seconds = 60, power)
+        compare(sentWrites()[0].profile.polling_hz, 250)
+    }
+
+    function test_bluetooth_recognises_a_saved_profile() {
+        const url = "file:///profiles/work.json"
+        connectBluetooth("file", url)
+        compare(app.profileName, "Work")
+        compare(app.profileUrl, url)
+        verifyNothingSent()
+    }
+
+    function test_bluetooth_keeps_unsaved_changes() {
+        connectMouse(null)
+        app.edit(profile => profile.advanced.sleep_seconds = 60)
+        connectBluetooth("last-known")
+        compare(app.profileName, "Main")
+        compare(app.profile.advanced.sleep_seconds, 60)
     }
 }

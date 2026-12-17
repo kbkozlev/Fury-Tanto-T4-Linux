@@ -1,6 +1,7 @@
 mod backend;
 mod controller;
 mod files;
+mod last_settings;
 mod library;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};

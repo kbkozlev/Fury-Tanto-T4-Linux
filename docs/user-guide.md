@@ -136,7 +136,12 @@ usages, named after the US keyboard layout:
   otherwise they appear as **Mouse settings**. Nothing is sent to the mouse for this,
   and changes that you have not saved or sent yet are never replaced. The refresh
   button reads them again.
-- Reading does not work over Bluetooth. Macros are read with their steps and the first
+- The mouse cannot be read over Bluetooth. The app shows the settings there that it last
+  read from or saved to the mouse, as **Last known settings** or as the profile they
+  match. It does not know about changes made with `tantoctl`, Windows or another
+  computer: connect the cable or the receiver once after those. Settings that it never
+  read or saved appear as in Main.
+- Macros are read with their steps and the first
   20 letters of their name. Macros saved to the mouse by version 1.5 or older have no
   name there and are named after their button.
 

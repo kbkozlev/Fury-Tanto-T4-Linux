@@ -38,6 +38,11 @@ impl ProfileLibrary {
         PathBuf::new()
     }
 
+    /// Not in the folder of the profiles, so it is not listed as one.
+    pub fn last_settings_file(&self) -> Option<PathBuf> {
+        Some(self.root.as_ref()?.join("last-settings.json"))
+    }
+
     pub fn entries(&self) -> Vec<PathBuf> {
         let mut paths = self.session_paths.clone();
         if let Some(root) = &self.root {

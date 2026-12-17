@@ -232,6 +232,14 @@ impl Profile {
         ]
     }
 
+    /// Whether a button is set to a macro, but not to which one.
+    pub fn lacks_macro(&self) -> bool {
+        let actions = self.button_actions().into_iter();
+        actions
+            .zip(&self.macro_bindings)
+            .any(|(action, binding)| action == Some(MACRO) && binding.is_none())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         for (index, stage) in self.stages.iter().enumerate() {
             if stage.dpi.is_some_and(|dpi| dpi_index(dpi).is_none()) {

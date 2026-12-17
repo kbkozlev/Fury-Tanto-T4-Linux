@@ -35,6 +35,8 @@ QtObject {
     property var onMouse: ({
             source: "current"
         })
+    // The same for what is remembered of a mouse that cannot be read.
+    property var lastKnown: null
     property int reads: 0
 
     // Recorded calls.
@@ -85,10 +87,13 @@ QtObject {
         id: "readable",
         readable: true
     })
+    property var reading: null
     property Timer readTimer: Timer {
         interval: 20
         onTriggered: {
-            if (editor.mouseAsleep)
+            if (!editor.reading.readable)
+                editor.mouseRead(JSON.stringify(editor.lastKnown))
+            else if (editor.mouseAsleep)
                 editor.readFailed()
             else
                 editor.mouseRead(JSON.stringify(editor.onMouse))
@@ -97,9 +102,12 @@ QtObject {
     }
 
     function readMouse(index, current) {
-        if (busy)
+        const device = JSON.parse(devicesJson)[index]
+        if (busy || !device.readable && !lastKnown)
             return false
-        ++reads
+        reading = device
+        if (device.readable)
+            ++reads
         busy = true
         readTimer.restart()
         return true

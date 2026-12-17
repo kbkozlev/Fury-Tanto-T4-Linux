@@ -219,10 +219,10 @@ ApplicationWindow {
         readMouse()
     }
 
-    // Show what is on a newly connected mouse. Anything the user changed or applied
+    // Show what is on a newly connected mouse, or was last known to be. Anything the user changed or applied
     // before that comes first.
     function readMouse() {
-        if (!selectedDevice?.readable || selectedId === readId || editor.busy)
+        if (!canWrite || selectedId === readId || editor.busy)
             return
         if (dirty || macroChanged || liveQueue.length > 0)
             readId = selectedId
@@ -244,6 +244,9 @@ ApplicationWindow {
             profileUrl = editor.profileKey(found.url)
         } else if (found.source === "mouse") {
             loadLocal(JSON.stringify(found.profile), "Mouse settings", false)
+            profileUrl = "mouse"
+        } else if (found.source === "last-known") {
+            loadLocal(JSON.stringify(found.profile), "Last known settings", false)
             profileUrl = "mouse"
         }
     }

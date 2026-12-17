@@ -1,5 +1,6 @@
 use crate::backend::{Inventory, MouseMonitor, Target, WriteError, discover, watch};
 use crate::files::{Picker, mouse_settings, open_mouse_settings, trash_profile};
+use crate::last_settings::LastSettings;
 use crate::library::ProfileLibrary;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
@@ -88,7 +89,8 @@ mod ffi {
             data: &QString,
             report_id: i32,
         ) -> bool;
-        /// Read the settings of the mouse. `current` is the profile shown now.
+        /// Read the settings of the mouse, or look up the last known ones if it cannot
+        /// be read. False if there is nothing to show. `current` is the profile shown now.
         #[qinvokable]
         fn read_mouse(self: Pin<&mut Editor>, device_index: i32, current: &QString) -> bool;
         /// `found` is what the profile shown should be: see `find_profile`.
@@ -142,31 +144,61 @@ enum ProfileSource {
     File(PathBuf),
     /// No known profile has these settings.
     Mouse,
+    /// The same, for a mouse that cannot be read.
+    LastKnown,
 }
 
 /// Find the profile with the settings of the mouse, which does not keep its name.
 fn find_profile(settings: &MouseSettings, current: Profile, files: &[PathBuf]) -> FoundProfile {
-    let stage = settings.profile().active_stage;
-    let found = |source, profile| FoundProfile {
+    let matches = |profile: &Profile| settings.matches(profile);
+    let (source, profile) = find_match(matches, current, files)
+        .unwrap_or_else(|| (ProfileSource::Mouse, settings.profile().clone()));
+    FoundProfile {
         source,
         profile,
-        stage,
+        stage: settings.profile().active_stage,
         lost_macro: settings.lost_macro(),
+    }
+}
+
+/// The same for a mouse that cannot be read. The polling rate does not count, because
+/// it cannot be saved over Bluetooth.
+fn find_last_known(known: Profile, current: Profile, files: &[PathBuf]) -> FoundProfile {
+    let settings = MouseSettings::after_applying(&known);
+    let matches = |profile: &Profile| {
+        let mut profile = profile.clone();
+        profile.polling_hz = known.polling_hz;
+        settings
+            .as_ref()
+            .is_ok_and(|settings| settings.matches(&profile))
     };
-    if settings.matches(&current) {
-        return found(ProfileSource::Current, current);
+    let found = find_match(matches, current, files);
+    let lost_macro = known.lacks_macro();
+    let (source, profile) = found.unwrap_or((ProfileSource::LastKnown, known));
+    FoundProfile {
+        source,
+        profile,
+        // A button can have changed it since.
+        stage: None,
+        lost_macro,
     }
-    if settings.matches(&Profile::main()) {
-        return found(ProfileSource::Main, Profile::main());
+}
+
+fn find_match(
+    matches: impl Fn(&Profile) -> bool,
+    current: Profile,
+    files: &[PathBuf],
+) -> Option<(ProfileSource, Profile)> {
+    if matches(&current) {
+        return Some((ProfileSource::Current, current));
     }
-    let saved = files.iter().find_map(|path| {
+    if matches(&Profile::main()) {
+        return Some((ProfileSource::Main, Profile::main()));
+    }
+    files.iter().find_map(|path| {
         let profile = Profile::load(path).ok()?;
-        settings.matches(&profile).then_some((path, profile))
-    });
-    match saved {
-        Some((path, profile)) => found(ProfileSource::File(path.clone()), profile),
-        None => found(ProfileSource::Mouse, settings.profile().clone()),
-    }
+        matches(&profile).then(|| (ProfileSource::File(path.clone()), profile))
+    })
 }
 
 enum Picked {
@@ -193,10 +225,15 @@ pub struct EditorRust {
     /// Found by the watcher while a job was running.
     found_inventory: Option<Inventory>,
     library: ProfileLibrary,
+    last_settings: LastSettings,
 }
 
 impl Default for EditorRust {
     fn default() -> Self {
+        let demo = std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test");
+        let library = ProfileLibrary::new();
+        // The demo has no mouse to remember.
+        let last_settings = library.last_settings_file().filter(|_| !demo);
         Self {
             status: QString::default(),
             devices_json: QString::from("[]"),
@@ -208,12 +245,13 @@ impl Default for EditorRust {
             battery_charging: false,
             live_writing: false,
             monitor: None,
-            demo: std::env::args().any(|arg| arg == "--mock" || arg == "--smoke-test"),
+            demo,
             targets: Vec::new(),
             job: None,
             watching_connections: false,
             found_inventory: None,
-            library: ProfileLibrary::new(),
+            library,
+            last_settings: LastSettings::new(last_settings),
         }
     }
 }
@@ -774,17 +812,23 @@ impl ffi::Editor {
                 }
             }
             let reports = prepare_block(&profile, report_id)?;
-            Ok((target, reports))
+            Ok((target, profile, report_id, reports))
         });
         match result {
-            Ok((target, reports)) => {
+            Ok((target, profile, report_id, reports)) => {
                 if report_id == 0x04 {
                     self.as_mut().set_live_dpi_stage(0);
                 }
                 self.as_mut().set_status(QString::from("Saving…"));
                 self.as_mut().set_live_writing(true);
-                self.as_mut()
-                    .start_job(move || JobResult::Write(target.write_block(&reports)));
+                let last_settings = self.rust().last_settings.clone();
+                self.as_mut().start_job(move || {
+                    let result = target.write_block(&reports);
+                    if result.is_ok() {
+                        last_settings.update(&profile, report_id);
+                    }
+                    JobResult::Write(result)
+                });
                 if self.rust().busy {
                     true
                 } else {
@@ -807,13 +851,27 @@ impl ffi::Editor {
             return false;
         };
         let files = self.rust().library.entries();
+        let last_settings = self.rust().last_settings.clone();
+        if !target.can_read() {
+            let Some(known) = last_settings.load() else {
+                return false;
+            };
+            self.as_mut().start_job(move || {
+                JobResult::Read(Ok(Box::new(find_last_known(known, current, &files))))
+            });
+            return self.rust().busy;
+        }
         self.as_mut()
             .set_status(QString::from("Reading the mouse…"));
         self.as_mut().start_job(move || {
-            let settings = target.read_settings();
-            JobResult::Read(
-                settings.map(|settings| Box::new(find_profile(&settings, current, &files))),
-            )
+            JobResult::Read(target.read_settings().map(|settings| {
+                let found = find_profile(&settings, current, &files);
+                last_settings.replace(&Profile {
+                    active_stage: found.stage,
+                    ..found.profile.clone()
+                });
+                Box::new(found)
+            }))
         });
         self.rust().busy
     }
@@ -824,16 +882,22 @@ impl ffi::Editor {
             ProfileSource::Main => ("main", QUrl::default()),
             ProfileSource::File(path) => ("file", file_url(path)),
             ProfileSource::Mouse => ("mouse", QUrl::default()),
+            ProfileSource::LastKnown => ("last-known", QUrl::default()),
         };
-        let lost_macro = matches!(found.source, ProfileSource::Mouse) && found.lost_macro;
+        let unnamed = matches!(
+            found.source,
+            ProfileSource::Mouse | ProfileSource::LastKnown
+        );
+        let lost_macro = unnamed && found.lost_macro;
         let status = if lost_macro {
             "The macro could not be read. Choose it again before you change a button."
         } else {
             ""
         };
         self.as_mut().set_status(QString::from(status));
-        self.as_mut()
-            .set_live_dpi_stage(found.stage.map_or(0, i32::from));
+        if let Some(stage) = found.stage {
+            self.as_mut().set_live_dpi_stage(i32::from(stage));
+        }
         let profile = found.profile.to_json().unwrap_or_default();
         let found = json!({
             "source": source,
@@ -1060,12 +1124,7 @@ mod tests {
         work.polling_hz = Some(500);
         work.save(&saved).unwrap();
         let files = [scratch.join("missing.json"), saved.clone()];
-        let on_mouse = |profile: &Profile| {
-            let prepared = tanto_driver::protocol::PreparedProfile::new(profile).unwrap();
-            let reports = prepared.reports().iter();
-            let reports: Vec<_> = reports.map(|report| report.bytes().to_vec()).collect();
-            MouseSettings::decode(&reports).unwrap()
-        };
+        let on_mouse = |profile: &Profile| MouseSettings::after_applying(profile).unwrap();
 
         let mut other = Profile::main();
         other.polling_hz = Some(125);
@@ -1083,7 +1142,32 @@ mod tests {
         assert_eq!(found.profile, work);
         let found = find(&other, &work);
         assert!(matches!(found.source, ProfileSource::Mouse));
-        assert_eq!((found.profile, found.stage), (other, Some(4)));
+        assert_eq!((found.profile, found.stage), (other.clone(), Some(4)));
+
+        // Over Bluetooth the polling rate does not tell profiles apart.
+        work.advanced.sleep_seconds = Some(60);
+        work.save(&saved).unwrap();
+        let find = |known: &Profile, shown: &Profile| {
+            find_last_known(known.clone(), shown.clone(), &files)
+        };
+        let mut known = work.clone();
+        known.polling_hz = Some(1000);
+        let found = find(&known, &work);
+        assert!(matches!(found.source, ProfileSource::Current));
+        assert_eq!((found.profile, found.stage), (work.clone(), None));
+        let found = find(&known, &other);
+        assert!(matches!(found.source, ProfileSource::File(path) if path == saved));
+        assert_eq!(found.profile, work);
+        assert!(matches!(find(&other, &work).source, ProfileSource::Main));
+        known.advanced.sleep_seconds = Some(90);
+        let found = find(&known, &work);
+        assert!(matches!(found.source, ProfileSource::LastKnown));
+        assert_eq!((&found.profile, found.lost_macro), (&known, false));
+        // A macro that could not be read stays missing.
+        known.forward_action = Some(MACRO);
+        let found = find(&known, &work);
+        assert!(matches!(found.source, ProfileSource::LastKnown));
+        assert_eq!((found.profile, found.lost_macro), (known, true));
         std::fs::remove_dir_all(scratch).unwrap();
     }
 

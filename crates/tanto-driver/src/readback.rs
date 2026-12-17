@@ -118,6 +118,15 @@ impl MouseSettings {
         Ok(Self { profile })
     }
 
+    /// What the mouse stores after this profile was applied. This evens out what can be
+    /// written in two ways, such as unset values.
+    pub fn after_applying(profile: &Profile) -> Result<Self, String> {
+        let prepared = PreparedProfile::new(profile)?;
+        let reports = prepared.reports().iter();
+        let reports: Vec<_> = reports.map(|report| report.bytes().to_vec()).collect();
+        Self::decode(&reports)
+    }
+
     /// The mouse keeps only the start of a long macro name, and older versions of this
     /// driver left it out. Such macros are named after their button.
     pub fn profile(&self) -> &Profile {
@@ -126,10 +135,7 @@ impl MouseSettings {
 
     /// Whether a button plays a macro that is missing in the mouse or not a valid one.
     pub fn lost_macro(&self) -> bool {
-        let actions = self.profile.button_actions().into_iter();
-        actions
-            .zip(&self.profile.macro_bindings)
-            .any(|(action, binding)| action == Some(MACRO) && binding.is_none())
+        self.profile.lacks_macro()
     }
 
     /// The steps that each button plays.
@@ -144,17 +150,7 @@ impl MouseSettings {
     /// Whether applying this profile would change nothing, apart from the stage in
     /// use and the names of macros.
     pub fn matches(&self, profile: &Profile) -> bool {
-        let Ok(prepared) = PreparedProfile::new(profile) else {
-            return false;
-        };
-        let reports: Vec<_> = prepared
-            .reports()
-            .iter()
-            .map(|report| report.bytes().to_vec())
-            .collect();
-        // Reading the prepared reports back evens out what can be written in two ways,
-        // such as unset values.
-        Self::decode(&reports).is_ok_and(|mut other| {
+        Self::after_applying(profile).is_ok_and(|mut other| {
             if other.played() != self.played() {
                 return false;
             }
