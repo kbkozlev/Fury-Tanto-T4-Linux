@@ -23,7 +23,22 @@ The Windows app was studied without running it, from the
 | 2.4 GHz receiver | `1d57:3006` | Feature Reports on interface 2 |
 | Bluetooth | `045e:0040` | GATT characteristic `0xfee3` |
 
-No way to read the stored settings back has been found yet.
+### Reading the settings back
+
+This does not work in any mode with the requests known so far:
+
+- The Windows app never does it. Its USB library has a function for it, `GetFeature`,
+  which the app does not call, and it has no function to read a Bluetooth value.
+- Interface 2 lists the settings as Feature Reports, which can normally be read. The
+  mouse does not answer, over the cable or the receiver: every request timed out after
+  5 seconds (**tested** with reports `0x04`, `0x05`, `0x06` and `0x08` on both, and on
+  the receiver with all others in the list except `0xa0`). The mouse kept working.
+- Over Bluetooth, `0xfee1` is the only readable characteristic of the settings
+  service. It holds ten bytes: a counter that goes up with every read, eight zeros and
+  the counter again (**tested** with 303 reads). It contains no settings.
+
+`0xfee2` accepts commands, but none are known. Do not guess them: a wrong one could
+change or damage something in the mouse.
 
 ## Settings reports
 
@@ -173,8 +188,9 @@ and it then stayed awake for seven minutes until it was moved.
 | `0xfee3` | Write. Takes the same bytes as over USB, report ID included |
 | `0xfee4` | Notify. Sends the same messages as over USB, without the leading `03` |
 
-Both belong to service `0xfee0`, which also has `0xfee1` (read), `0xfee2` (write
-without response) and `0xfee5` (indicate). Their use is unknown. DPI, power, button and macro reports work (**tested**).
+Both belong to service `0xfee0`, which also has `0xfee1` (read, only a
+counter), `0xfee2` (write without response) and `0xfee5` (indicate). The use of the last
+two is unknown. DPI, power, button and macro reports work (**tested**).
 The mouse's Bluetooth HID descriptor has no Feature Reports, so hidraw cannot
 configure it.
 
