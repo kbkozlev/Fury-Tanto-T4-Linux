@@ -69,15 +69,15 @@ AppTest {
         compare(sentReports(), [buttons])
     }
 
-    function test_apply_is_shown_only_without_a_dpi_button() {
-        compare(control("applyStage1").visible, false)
+    function test_apply_works_only_without_a_dpi_button() {
+        compare(control("applyStage1").enabled, false)
         removeDpiButton()
-        compare(control("applyStage1").visible, true)
+        compare(control("applyStage1").enabled, true)
         for (const action of [6, 7, 8]) {
             app.setAction(5, action)
-            compare(control("applyStage1").visible, false)
+            compare(control("applyStage1").enabled, false)
             app.setAction(5, 0)
-            compare(control("applyStage1").visible, true)
+            compare(control("applyStage1").enabled, true)
         }
     }
 

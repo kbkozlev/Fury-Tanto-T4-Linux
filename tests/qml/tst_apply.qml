@@ -53,7 +53,7 @@ AppTest {
     function test_bluetooth_leaves_out_polling() {
         connectMouse(editor.bluetooth)
         compare(control("polling500").enabled, false)
-        compare(control("pollingUnavailable").visible, true)
+        compare(control("pollingPanel").note, "Always about 133 Hz over Bluetooth")
         app.openMain()
         compare(sentReports(), [dpi, power, buttons])
     }

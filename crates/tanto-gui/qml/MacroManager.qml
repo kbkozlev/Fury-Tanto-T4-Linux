@@ -161,8 +161,8 @@ Dialog {
             }
         }
         Label {
+            // This line stays when it is empty, so that nothing moves.
             objectName: "macroProblem"
-            visible: text.length > 0
             text: macroManager.error ? macroManager.error
                 : macroManager.problem ? "The mouse cannot play this macro: " + macroManager.problem : ""
             textFormat: Text.PlainText

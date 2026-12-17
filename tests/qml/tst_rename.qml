@@ -59,10 +59,10 @@ AppTest {
         typeName("Work")
         click("acceptRename")
         compare(control("renameProfileDialog").opened, true)
-        verify(control("renameError").text.length > 0)
+        compare(control("renameError").text, "A profile with this name already exists.")
         compare(Object.keys(editor.files).sort(), [games, work])
         typeName("Play")
-        compare(control("renameError").text, "")
+        compare(control("renameError").text, "The file is renamed too.")
     }
 
     function test_names_are_shown_with_a_capital_letter() {

@@ -8,6 +8,8 @@ Control {
     property bool collapsible: false
     property bool expanded: true
     property bool separator: true
+    // A short remark next to the title.
+    property string note: ""
     default property alias panelContent: body.data
 
     Layout.fillWidth: true
@@ -62,9 +64,19 @@ Control {
             }
         }
 
-        SectionLabel {
+        RowLayout {
             visible: !panel.collapsible
-            text: panel.title
+            Layout.fillWidth: true
+
+            SectionLabel {
+                text: panel.title
+                Layout.fillWidth: true
+            }
+            Label {
+                text: panel.note
+                color: panel.palette.midlight
+                font.pixelSize: 12
+            }
         }
 
         ColumnLayout {

@@ -11,7 +11,7 @@ WorkbenchPanel {
     required property var activeStage
     required property int liveStage
     required property bool watchingDpi
-    // Show a button under each stage that switches the mouse to it.
+    // The button under each stage switches the mouse to it. No mouse button does so.
     required property bool switchable
     required property bool canWrite
     property int sliderHeight: 180
@@ -204,23 +204,30 @@ WorkbenchPanel {
                     onEditingFinished: panel.valueEdited(column.index, text.length ? Number(text) : null)
                 }
 
-                WorkbenchButton {
-                    objectName: "applyStage" + column.stageNumber
-                    visible: panel.switchable
+                Item {
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 0
                     implicitWidth: 40
                     implicitHeight: 28
-                    leftPadding: 1
-                    rightPadding: 1
-                    font.pixelSize: 12
-                    text: "Apply"
-                    enabled: panel.canWrite && column.stage.enabled && !column.live
-                    Accessible.name: "Switch the mouse to DPI stage " + column.stageNumber
-                    ToolTip.visible: hovered
+                    ToolTip.visible: applyHover.hovered
                     ToolTip.delay: 450
-                    ToolTip.text: "Switch the mouse to this stage."
-                    onClicked: panel.stageApplied(column.stageNumber)
+                    ToolTip.text: panel.switchable ? "Switch the mouse to this stage."
+                        : "For when no mouse button changes the DPI."
+
+                    HoverHandler {
+                        id: applyHover
+                    }
+                    WorkbenchButton {
+                        objectName: "applyStage" + column.stageNumber
+                        anchors.fill: parent
+                        leftPadding: 1
+                        rightPadding: 1
+                        font.pixelSize: 12
+                        text: "Apply"
+                        enabled: panel.switchable && panel.canWrite && column.stage.enabled && !column.live
+                        opacity: enabled ? 1 : 0.48
+                        Accessible.name: "Switch the mouse to DPI stage " + column.stageNumber
+                        onClicked: panel.stageApplied(column.stageNumber)
+                    }
                 }
             }
         }

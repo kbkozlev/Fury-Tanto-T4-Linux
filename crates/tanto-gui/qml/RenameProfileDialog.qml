@@ -53,19 +53,12 @@ Dialog {
         }
         Label {
             objectName: "renameError"
-            visible: text.length > 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            color: "#e0b36a"
-            text: renameProfileDialog.error
-            Accessible.role: Accessible.AlertMessage
-        }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Theme.midlight
-            text: "The file is renamed too."
+            color: renameProfileDialog.error ? Theme.warning : Theme.midlight
+            text: renameProfileDialog.error || "The file is renamed too."
+            Accessible.role: renameProfileDialog.error ? Accessible.AlertMessage : Accessible.StaticText
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight
