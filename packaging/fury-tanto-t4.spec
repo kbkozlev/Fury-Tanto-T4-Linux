@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.5.0
+Version:        1.6.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        GPL-3.0-or-later
@@ -61,6 +61,15 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.6.0-1
+- Show the settings and macros stored in the mouse, over USB and the receiver.
+- Warn that settings cannot be read over Bluetooth.
+- Save settings reliably while the mouse is moving.
+- Export profiles as files for the Windows app.
+- Open the mouse settings of KDE and GNOME from the app.
+- Make all messages short.
+- Change the license to the GNU GPL, version 3 or later.
+
 * Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.5.0-1
 - Add repeated click, which sends left clicks while a button is held.
 - Add temporary DPI, which changes the pointer speed while a button is held.
