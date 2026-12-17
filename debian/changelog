@@ -1,3 +1,15 @@
+fury-tanto-t4 (1.6.0) trixie; urgency=medium
+
+  * Show the settings and macros stored in the mouse, over USB and the receiver.
+  * Warn that settings cannot be read over Bluetooth.
+  * Save settings reliably while the mouse is moving.
+  * Export profiles as files for the Windows app.
+  * Open the mouse settings of KDE and GNOME from the app.
+  * Make all messages short.
+  * Change the license to the GNU GPL, version 3 or later.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Thu, 17 Dec 2026 16:58:25 +0200
+
 fury-tanto-t4 (1.5.0) trixie; urgency=medium
 
   * Add repeated click, which sends left clicks while a button is held.

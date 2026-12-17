@@ -5,9 +5,9 @@ receiver or Bluetooth. Includes a desktop app and a command-line tool, `tantoctl
 
 ![Fury Tanto T4 app with a simulated mouse, showing button assignments, a macro, the battery level, DPI stages and polling rate](docs/screenshot.png)
 
-The button action menu, with the power and sensor settings open:
+The button action menu, with all settings open:
 
-![Fury Tanto T4 app with the Shortcuts menu, Power management and Sensor & debounce sections open](docs/screenshot-menus.png)
+![Fury Tanto T4 app with the Shortcuts menu and the power, sensor and pointer sections open](docs/screenshot-menus.png)
 
 The macro manager, where macros are built from steps, recorded or pasted as code:
 
@@ -17,11 +17,12 @@ The macro manager, where macros are built from steps, recorded or pasted as code
 
 - Seven DPI stages from 50 to 12,000 DPI, with the mouse's current stage shown live
 - Battery level and charging state, over USB, the 2.4 GHz receiver and Bluetooth
-- Shows the settings stored in the mouse, over USB and the receiver
+- Shows the settings and macros stored in the mouse, over USB and the receiver
 - Button assignments: clicks, repeated click, temporary DPI, scrolling, media keys,
   ready-made and custom shortcuts
 - Macros that the mouse stores and plays itself
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
+- Opens the mouse settings of KDE and GNOME for pointer speed and acceleration
 - Profiles, with import and export of the Windows app's `.pro` and `.macro` files
 - Changes are applied to the mouse as you make them
 
