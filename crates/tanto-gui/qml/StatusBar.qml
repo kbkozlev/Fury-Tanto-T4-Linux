@@ -63,6 +63,14 @@ ToolBar {
                     text: app.deviceWriteHint
                     wrapMode: Text.Wrap
                 }
+                Label {
+                    objectName: "readWarning"
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    color: Theme.warning
+                    text: app.readWarning
+                    wrapMode: Text.Wrap
+                }
             }
             BusyIndicator {
                 visible: running

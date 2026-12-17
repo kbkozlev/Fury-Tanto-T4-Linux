@@ -136,7 +136,10 @@ usages, named after the US keyboard layout:
   otherwise they appear as **Mouse settings**. Nothing is sent to the mouse for this,
   and changes that you have not saved or sent yet are never replaced. The refresh
   button reads them again.
-- Reading does not work over Bluetooth. Macros are read with their steps and the first
+- The mouse cannot be read over Bluetooth, and the app shows a warning there. Choose the
+  profile that is on the mouse before you change something: an edit replaces all button,
+  DPI or power settings with the ones shown.
+- Macros are read with their steps and the first
   20 letters of their name. Macros saved to the mouse by version 1.5 or older have no
   name there and are named after their button.
 

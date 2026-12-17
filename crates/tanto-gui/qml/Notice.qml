@@ -26,7 +26,7 @@ Popup {
     background: Rectangle {
         radius: 7
         color: notice.warning ? "#3a3023" : Theme.selectionSurface
-        border.color: notice.warning ? "#e0b36a" : Theme.highlight
+        border.color: notice.warning ? Theme.warning : Theme.highlight
     }
     contentItem: Label {
         id: noticeText
