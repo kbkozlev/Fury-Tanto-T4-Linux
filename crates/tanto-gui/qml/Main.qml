@@ -748,8 +748,11 @@ ApplicationWindow {
 
             Label {
                 Layout.fillWidth: true
+                objectName: "windowTitle"
                 text: window.title
                 font.pixelSize: 23
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 15
                 font.weight: Font.Bold
                 Accessible.role: Accessible.Heading
             }
@@ -810,7 +813,7 @@ ApplicationWindow {
             WorkbenchCombo {
                 id: devicePicker
                 objectName: "devicePicker"
-                Layout.preferredWidth: 180
+                Layout.preferredWidth: 170
                 flat: true
                 Accessible.name: "Select device"
                 model: window.devices
@@ -827,12 +830,24 @@ ApplicationWindow {
                 popup.width: Math.max(width, 345)
                 popup.x: width - popup.width
             }
-            Label {
-                objectName: "batteryLevel"
-                visible: window.batteryPercent !== null
-                text: window.batteryPercent + "%" + (editor.batteryCharging ? " · charging" : "")
-                color: Theme.midlight
-                Accessible.name: "Battery charge: " + text
+            // This place stays free while there is no battery level, so that nothing moves.
+            Item {
+                Layout.preferredWidth: Math.ceil(longestBattery.advanceWidth)
+                implicitHeight: batteryLevel.implicitHeight
+
+                TextMetrics {
+                    id: longestBattery
+                    font: batteryLevel.font
+                    text: "100% · charging"
+                }
+                Label {
+                    id: batteryLevel
+                    objectName: "batteryLevel"
+                    visible: window.batteryPercent !== null
+                    text: window.batteryPercent + "%" + (editor.batteryCharging ? " · charging" : "")
+                    color: Theme.midlight
+                    Accessible.name: "Battery charge: " + text
+                }
             }
             WorkbenchButton {
                 text: "↻"

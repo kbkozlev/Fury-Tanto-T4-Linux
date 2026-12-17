@@ -46,50 +46,71 @@ ToolBar {
                         + (app.dirty || app.macroChanged ? " · Unsaved" : "")
                         + (app.mouseOutdated ? " · Not applied" : "")
                 }
+                // This line stays when it is empty, so that the footer keeps its height.
                 Label {
                     objectName: "statusMessage"
-                    visible: text.length > 0
                     Layout.fillWidth: true
                     color: Theme.midlight
                     textFormat: Text.PlainText
                     text: app.liveQueue.length > 0 && !app.mouseOutdated && !app.asking && !controller.busy
                         ? "Saving…" : controller.status
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    objectName: "deviceHint"
-                    visible: text.length > 0
-                    Layout.fillWidth: true
-                    color: app.canWrite ? Theme.midlight : Theme.warning
-                    text: app.deviceWriteHint
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    objectName: "readWarning"
-                    visible: text.length > 0
-                    Layout.fillWidth: true
-                    color: Theme.warning
-                    text: app.readWarning
-                    wrapMode: Text.Wrap
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    ToolTip.visible: truncated && statusHover.hovered
+                    ToolTip.delay: 450
+                    ToolTip.text: text
+
+                    HoverHandler {
+                        id: statusHover
+                    }
                 }
             }
-            BusyIndicator {
-                visible: running
-                running: controller.liveWriting
-                Layout.preferredWidth: 24
-                Layout.preferredHeight: 24
+            Warning {
+                objectName: "deviceHint"
+                color: app.canWrite ? Theme.midlight : Theme.warning
+                text: app.deviceWriteHint
             }
-            WorkbenchButton {
-                objectName: "retryApply"
-                visible: app.mouseOutdated && app.canWrite
-                text: "Apply now"
-                highlighted: true
-                enabled: !controller.busy
-                ToolTip.visible: hovered
-                ToolTip.delay: 450
-                ToolTip.text: "Send the waiting settings to the mouse."
-                onClicked: app.resumeLiveQueue()
+            Warning {
+                objectName: "readWarning"
+                text: app.readWarning
+            }
+            // The button and the indicator share one place and are never shown together.
+            Item {
+                Layout.preferredWidth: retryApply.implicitWidth
+                Layout.preferredHeight: retryApply.implicitHeight
+
+                BusyIndicator {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 24
+                    height: 24
+                    visible: running
+                    running: controller.liveWriting && !retryApply.visible
+                }
+                WorkbenchButton {
+                    id: retryApply
+                    objectName: "retryApply"
+                    visible: app.mouseOutdated && app.canWrite
+                    text: "Apply now"
+                    highlighted: true
+                    enabled: !controller.busy
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 450
+                    ToolTip.text: "Send the waiting settings to the mouse."
+                    onClicked: app.resumeLiveQueue()
+                }
             }
         }
+    }
+
+    component Warning: Label {
+        visible: text.length > 0
+        Layout.maximumWidth: app.width / 2 - 30
+        color: Theme.warning
+        horizontalAlignment: Text.AlignRight
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
     }
 }

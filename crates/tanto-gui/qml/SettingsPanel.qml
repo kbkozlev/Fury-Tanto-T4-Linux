@@ -52,7 +52,9 @@ ScrollView {
         }
 
         WorkbenchPanel {
+            objectName: "pollingPanel"
             title: "Polling rate"
+            note: app.canSetPolling ? "" : "Always about 133 Hz over Bluetooth"
             ButtonGroup {
                 id: pollingChoices
             }
@@ -79,15 +81,6 @@ ScrollView {
                         onClicked: app.edit(updated => updated.polling_hz = modelData, 0x06)
                     }
                 }
-            }
-            Label {
-                visible: !app.canSetPolling
-                Layout.fillWidth: true
-                color: Theme.midlight
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-                objectName: "pollingUnavailable"
-                text: "Bluetooth always runs at about 133 Hz. Use the cable or receiver for higher rates."
             }
         }
 

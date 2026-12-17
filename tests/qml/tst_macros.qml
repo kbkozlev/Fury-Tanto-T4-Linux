@@ -146,14 +146,14 @@ AppTest {
         clickItem(step("stepUp2"))
         clickItem(step("stepUp1"))
         compare(code(), "press 0xE1 50\npress 0x04 50\nrelease 0x04 50\nrelease 0xE1 50")
-        compare(control("macroProblem").visible, false)
+        compare(control("macroProblem").text, "")
 
         choose("stepKey1", keys.find("B"))
         choose("stepKey2", keys.find("B"))
         typeDelay(3, "60")
         compare(code(), "press 0xE1 50\npress 0x05 50\nrelease 0x05 50\nrelease 0xE1 60")
         choose("stepAction2", 0)
-        compare(control("macroProblem").visible, true)
+        verify(control("macroProblem").text.length > 0)
         clickItem(step("stepRemove2"))
         clickItem(step("stepRemove1"))
         compare(code(), "press 0xE1 50\nrelease 0xE1 60")
@@ -192,7 +192,7 @@ AppTest {
         click("codeTab")
         clickItem(control("macroEvents"))
         control("macroEvents").insert(0, "press 0x04")
-        compare(control("macroProblem").visible, true)
+        verify(control("macroProblem").text.length > 0)
         compare(control("stepsTab").enabled, false)
         compare(control("keepMacro").enabled, false)
         control("macroEvents").insert(10, " 20")
@@ -272,7 +272,7 @@ AppTest {
         control("macroName").forceActiveFocus()
         compare(recorder().recording, false)
         compare(code().split("\n").length, 2)
-        compare(control("macroProblem").visible, false)
+        compare(control("macroProblem").text, "")
 
         click("recordTab")
         click("recordButton")
@@ -281,7 +281,7 @@ AppTest {
             recorder().input(4, time % 2 === 1, time * 10)
         compare(recorder().recording, false, "stops at the limit")
         compare(code().split("\n").length, 46)
-        compare(control("macroProblem").visible, false)
+        compare(control("macroProblem").text, "")
     }
 
     function test_stopping_an_empty_recording_changes_nothing() {
