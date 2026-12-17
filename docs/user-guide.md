@@ -174,10 +174,10 @@ usages, named after the US keyboard layout:
   If the removed stage was active, the first enabled stage is selected, or
   the selection is cleared if none are enabled.
 - **Export for Windows…** in the profile menu saves the current settings as a `.pro`
-  file for the Windows app. Keep saving your profiles as JSON as well, because `.pro`
-  cannot hold everything: the temporary DPI is always 150 there, only macros that a
-  button uses are included, and their names are cut after 20 characters. The app says
-  when one of these applies.
+  file for the Windows app. It suggests the name of the profile. Keep saving your
+  profiles as JSON as well, because `.pro` cannot hold everything: the temporary DPI is
+  always 150 there, only macros that a button uses are included, and their names are cut
+  after 20 characters. The app says when one of these applies.
 
 ## Connections
 

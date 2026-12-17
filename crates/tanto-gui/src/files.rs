@@ -87,11 +87,12 @@ impl Picker {
     }
 
     /// Show the file dialog of the desktop. `None` means that the user cancelled.
-    pub fn pick(self, start: &Path) -> Result<Option<PathBuf>, String> {
-        portal::choose(&self.dialog(), start)
+    /// `name` is the suggested name of the file without its ending, or empty.
+    pub fn pick(self, start: &Path, name: &str) -> Result<Option<PathBuf>, String> {
+        portal::choose(&self.dialog(name), start)
     }
 
-    fn dialog(self) -> Dialog {
+    fn dialog(self, name: &str) -> Dialog {
         let (mode, title, filter) = match self {
             Self::OpenProfile => (
                 Mode::Open,
@@ -120,17 +121,39 @@ impl Picker {
                 Some(("Windows profiles", &["pro"][..])),
             ),
         };
+        let name = match filter {
+            // The name of a macro may contain a slash, but that of a file may not.
+            Some((_, [ending, ..])) if !name.is_empty() => {
+                format!("{}.{ending}", name.replace('/', "-"))
+            }
+            _ => String::new(),
+        };
         Dialog {
             mode,
             title,
             filter,
+            name,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::mouse_settings_command;
+    use super::{Picker, mouse_settings_command};
+
+    #[test]
+    fn suggests_a_name_with_the_ending_of_the_export() {
+        for (kind, name, suggested) in [
+            ("export-profile", "testing", "testing.pro"),
+            ("export-profile", "v1.5", "v1.5.pro"),
+            ("export-macro", "Copy/paste", "Copy-paste.macro"),
+            ("save", "", ""),
+            ("folder", "testing", ""),
+        ] {
+            let picker = Picker::from_name(kind).unwrap();
+            assert_eq!(picker.dialog(name).name, suggested, "{kind} {name}");
+        }
+    }
 
     #[test]
     fn knows_the_mouse_settings_of_kde_and_gnome() {

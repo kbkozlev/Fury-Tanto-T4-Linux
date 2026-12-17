@@ -75,13 +75,13 @@ Dialog {
             WorkbenchButton {
                 text: "Import .macro…"
                 enabled: !app.macroChanged && !controller.busy
-                onClicked: controller.chooseFile("macro")
+                onClicked: controller.chooseFile("macro", "")
             }
             WorkbenchButton {
                 objectName: "exportMacro"
                 text: "Export .macro…"
                 enabled: app.macroIndex >= 0 && !app.macroChanged && !controller.busy
-                onClicked: controller.chooseFile("export-macro")
+                onClicked: controller.chooseFile("export-macro", app.profile.macros[app.macroIndex].name)
             }
         }
         TextField {

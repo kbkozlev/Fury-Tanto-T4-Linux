@@ -396,7 +396,7 @@ ApplicationWindow {
         // Take over a value that is still being typed.
         if (activeFocusItem)
             activeFocusItem.focus = false
-        editor.chooseFile("save")
+        editor.chooseFile("save", "")
     }
 
     function queueReport(report) {
@@ -431,13 +431,23 @@ ApplicationWindow {
     }
 
     function displayProfileName(url) {
+        return capitalised(fileName(url))
+    }
+
+    // The name that an exported file gets.
+    function exportName() {
+        return profileUrl.startsWith("file:") ? fileName(profileUrl) : profileName
+    }
+
+    // Without the folder and the ending.
+    function fileName(url) {
         let name = url.toString().split("/").pop()
         try {
             name = decodeURIComponent(name)
         } catch (error) {
             // Show a name that is not valid UTF-8 as it is.
         }
-        return capitalised(name.replace(/\.(json|pro)$/i, ""))
+        return name.replace(/\.(json|pro)$/i, "")
     }
 
     function requestDiscard(action, url = "") {
@@ -452,7 +462,7 @@ ApplicationWindow {
 
     function runDiscard(action, url = "") {
         if (action === "open") {
-            editor.chooseFile("open")
+            editor.chooseFile("open", "")
         } else if (action === "select") {
             openProfile(url)
         } else if (action === "reset") {

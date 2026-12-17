@@ -185,7 +185,7 @@ WorkbenchButton {
                     ToolTip.text: "Add all profiles in a folder."
                     onClicked: {
                         profilesPopup.close()
-                        controller.chooseFile("folder")
+                        controller.chooseFile("folder", "")
                     }
                 }
             }
@@ -198,7 +198,7 @@ WorkbenchButton {
                 ToolTip.text: "Save as a .pro file for the Windows app."
                 onClicked: {
                     profilesPopup.close()
-                    controller.chooseFile("export-profile")
+                    controller.chooseFile("export-profile", app.exportName())
                 }
             }
         }
