@@ -52,7 +52,7 @@ ToolBar {
                     Layout.fillWidth: true
                     color: Theme.midlight
                     textFormat: Text.PlainText
-                    text: app.liveQueue.length > 0 && !app.mouseOutdated && !controller.busy
+                    text: app.liveQueue.length > 0 && !app.mouseOutdated && !app.asking && !controller.busy
                         ? "Saving…" : controller.status
                     wrapMode: Text.Wrap
                 }

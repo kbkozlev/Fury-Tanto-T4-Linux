@@ -21,6 +21,7 @@ fn main() {
                 "qml/Notice.qml",
                 "qml/NumericSetting.qml",
                 "qml/ProfilePicker.qml",
+                "qml/BluetoothDialog.qml",
                 "qml/RemoveProfileDialog.qml",
                 "qml/RenameProfileDialog.qml",
                 "qml/SettingChoice.qml",
