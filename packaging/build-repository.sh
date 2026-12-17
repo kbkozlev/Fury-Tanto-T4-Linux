@@ -3,14 +3,16 @@
 #
 #   packaging/build-repository.sh PACKAGES_DIR SITE_DIR BASE_URL
 #
-# Run on Debian 13 with apt-utils, createrepo-c, gnupg and rpm installed, and with
-# exactly one secret key in the GnuPG keyring. SITE_DIR must not exist yet.
+# Run on Debian 13 with appstream-compose, apt-utils, createrepo-c, gnupg,
+# librsvg2-common and rpm installed, and with exactly one secret key in the GnuPG
+# keyring. SITE_DIR must not exist yet. Needs the internet for the screenshots.
 set -eu
 
 if [ $# -ne 3 ]; then
-    sed -n '2,7s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,8s/^# \{0,1\}//p' "$0" >&2
     exit 2
 fi
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 packages=$(CDPATH='' cd -- "$1" && pwd)
 url=${3%/}
 name=fury-tanto-t4
@@ -27,11 +29,34 @@ mkdir "$2"
 site=$(CDPATH='' cd -- "$2" && pwd)
 gpg --batch --armor --export "$key" > "$site/$name.asc"
 
+# What software centers show about the app before it is installed. The result needs the
+# names of the package and of this repository.
+app_id=io.github.kbkozlev.FuryTantoT4
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+share=$work/tree/usr/share
+install -Dm644 -t "$share/metainfo" "$root/crates/tanto-gui/desktop/$app_id.metainfo.xml"
+install -Dm644 -t "$share/applications" "$root/crates/tanto-gui/desktop/$app_id.desktop"
+install -Dm644 -t "$share/icons/hicolor/scalable/apps" "$root/crates/tanto-gui/assets/$app_id.svg"
+appstreamcli compose --origin="$name" --print-report=full \
+    --result-root="$work" --data-dir="$work/data" --icons-dir="$work/icons" \
+    --media-dir="$site/media" --media-baseurl="$url/media" "$work/tree"
+gzip -dc "$work/data/$name.xml.gz" |
+    sed -e "s|<components |&origin=\"$name\" |" -e "s|</id>|&<pkgname>$name</pkgname>|" \
+    > "$work/appstream.xml"
+grep -q "<pkgname>$name</pkgname>" "$work/appstream.xml"
+
 # APT
 pool=deb/pool/main
 index=deb/dists/$suite/main/binary-amd64
-mkdir -p "$site/$pool" "$site/$index"
+dep11=$site/deb/dists/$suite/main/dep11
+mkdir -p "$site/$pool" "$site/$index" "$dep11"
 cp "$packages"/"$name"_*_amd64.deb "$site/$pool/"
+appstreamcli convert "$work/appstream.xml" "$dep11/Components-amd64.yml"
+for size in "$work"/icons/*; do
+    tar -cf "$dep11/icons-${size##*/}.tar" -C "$size" .
+done
+gzip -9nk "$dep11"/*
 (
     cd "$site/deb"
     apt-ftparchive packages pool > "dists/$suite/main/binary-amd64/Packages"
@@ -76,9 +101,12 @@ for package in "$packages"/"$name"-*.x86_64.rpm; do
     mkdir -p "$site/rpm/fedora/$fedora/x86_64"
     cp "$package" "$site/rpm/fedora/$fedora/x86_64/"
 done
+tar -cf "$work/icons.tar" -C "$work/icons" .
 for repository in "$site"/rpm/fedora/*/x86_64; do
     rpmsign --define "_gpg_name $key" --addsign "$repository"/*.rpm
     createrepo_c --quiet "$repository"
+    modifyrepo_c --mdtype=appstream "$work/appstream.xml" "$repository/repodata"
+    modifyrepo_c --mdtype=appstream-icons "$work/icons.tar" "$repository/repodata"
     gpg --batch --local-user "$key" --armor --detach-sign "$repository/repodata/repomd.xml"
 done
 # skip_if_unavailable: a new Fedora release has no packages here at first.
