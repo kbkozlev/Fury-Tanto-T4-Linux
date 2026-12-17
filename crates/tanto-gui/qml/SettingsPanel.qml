@@ -42,7 +42,7 @@ ScrollView {
             canWrite: app.canWrite
             onStageApplied: number => app.applyStage(number)
             watchingDpi: controller.watchingDpi
-            sliderHeight: Math.max(92, Math.min(224, panel.height - 471))
+            sliderHeight: Math.max(92, Math.min(224, panel.height - 436))
             onSliderActivityChanged: active => app.sliderActivityChanged(active)
             onValueEdited: (index, dpi) => app.editDpi(index, dpi, dpi !== null)
             onStageToggled: (index, enabled) => {

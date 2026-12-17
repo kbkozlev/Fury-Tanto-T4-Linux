@@ -7,7 +7,7 @@ ApplicationWindow {
     id: window
     visible: true
     width: 1240
-    height: 825
+    height: 790
     minimumWidth: 990
     minimumHeight: 640
     title: "Fury Tanto T4"

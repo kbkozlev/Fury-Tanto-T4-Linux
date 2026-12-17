@@ -104,9 +104,8 @@ usages, named after the US keyboard layout:
 - Editing DPI settings keeps the mouse on the stage it is using. If the app does
   not know that stage yet, the mouse switches to the stage you edit. Loading a
   profile switches to the profile's startup stage.
-- If no mouse button is set to Cycle, Increase or Decrease DPI, the **Apply** button below
-  each stage switches the mouse to it. This does not change the profile. Otherwise these
-  buttons are turned off.
+- If no mouse button is set to Cycle, Increase or Decrease DPI, each stage has an
+  **Apply** button that switches the mouse to it. This does not change the profile.
 
 ## Applying changes
 

@@ -1,10 +1,11 @@
 import QtQuick
 
-// Nothing moves when a text appears or something is clicked.
+// Nothing moves when a text appears or something is clicked. Only whole rows of settings,
+// such as those of a macro or the Apply buttons, push the ones below them down.
 AppTest {
     name: "Steady"
     readonly property var names: ["undoButton", "redoButton", "profilePicker", "saveProfileButton", "devicePicker",
-        "openMacroManager", "buttonAssignment0", "buttonAssignment3", "dpiSlider1", "dpiValue7", "applyStage1",
+        "openMacroManager", "buttonAssignment0", "buttonAssignment3", "dpiSlider1", "dpiValue7",
         "polling125", "polling250", "polling500", "polling1000", "pointerPanel"]
 
     function places() {
@@ -30,7 +31,7 @@ AppTest {
 
     function test_window_data() {
         return [
-            { tag: "normal", width: 1240, height: 825 },
+            { tag: "normal", width: 1240, height: 790 },
             { tag: "smallest", width: 990, height: 640 }
         ]
     }
@@ -46,8 +47,7 @@ AppTest {
         editor.liveWriting = false
         verifySteady(() => app.edit(profile => profile.polling_hz = 500, polling))
         sentWrites()
-        verifySteady(() => app.setAction(3, 2))
-        verifySteady(() => app.setAction(3, 6))
+        verifySteady(() => app.setAction(4, 2))
         sentWrites()
         verifySteady(() => editor.watchingDpi = true)
         verifySteady(() => editor.liveDpiStage = 3)
