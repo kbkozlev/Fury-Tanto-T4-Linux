@@ -31,7 +31,7 @@ A test compares their tables and examples with the driver, so change both togeth
 | --- | --- |
 | [crates/tanto-driver](crates/tanto-driver) | Profiles, packet encoding, USB and Bluetooth access, and `tantoctl`. Does not use Qt. |
 | [crates/tanto-gui](crates/tanto-gui) | The Qt Quick app with a Rust controller. Reaches the mouse only through the driver. |
-| [packaging](packaging), [debian](debian) | Fedora and Debian packages, see [Releasing](docs/releasing.md) |
+| [packaging](packaging), [debian](debian) | Packages for all distributions, see [Releasing](docs/releasing.md) |
 | [tests](tests) | Window and package tests |
 
 ## Build and run

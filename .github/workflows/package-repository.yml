@@ -1,7 +1,7 @@
 name: Package repository
 
-# Publishes the packages of all published releases as a signed APT and DNF
-# repository on GitHub Pages. Publishing a release starts it. It can also be run
+# Publishes the packages of all published releases as signed repositories for APT, DNF,
+# Zypper and pacman on GitHub Pages. Publishing a release starts it. It can also be run
 # by hand from the Actions tab.
 on:
   release:
@@ -43,7 +43,7 @@ jobs:
           apt-get update
           apt-get -y install --no-install-recommends \
             appstream-compose apt-utils ca-certificates createrepo-c gh git gnupg \
-            librsvg2-common rpm
+            libarchive-tools librsvg2-common makepkg pacman-package-manager rpm zstd
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the published packages
         env:
@@ -57,7 +57,8 @@ jobs:
           while read -r tag; do
             gh release download "$tag" --dir "release/$tag"
             (cd "release/$tag" && sha256sum --check --strict SHA256SUMS)
-            mv "release/$tag"/*.rpm "release/$tag"/*.deb packages/
+            rm "release/$tag/SHA256SUMS"
+            mv "release/$tag"/* packages/
           done < tags
       - name: Build and sign
         env:

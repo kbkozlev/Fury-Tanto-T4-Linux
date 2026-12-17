@@ -15,6 +15,7 @@ test "$(grep -c '^version = "98.7.6"' Cargo.lock)" -eq 2
 test "$(grep -c '98\.7\.6' Cargo.toml)" -eq 1
 head -n 4 debian/changelog | grep -qx '  \* Up to 100% more\.'
 grep -A 3 '^%changelog' packaging/fury-tanto-t4.spec | grep -qx -- '- Up to 100%% more\.'
+grep -qx 'pkgver=98\.7\.6' packaging/arch/PKGBUILD
 page=crates/tanto-gui/desktop/io.github.kbkozlev.FuryTantoT4.metainfo.xml
 grep -qx '          <li>Cut &amp; paste &lt;b&gt;\.</li>' "$page"
 test "$(grep -c '<release ' "$page")" -eq "$(grep -c '^fury-tanto-t4 (' debian/changelog)"

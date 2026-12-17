@@ -14,14 +14,15 @@ BuildRequires:  qt6-qtdeclarative-devel >= 6.5
 BuildRequires:  qt6-qtsvg
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
-Requires:       qt6-qtdeclarative
-Requires:       qt6-qtsvg
-Recommends:     qt6-qtwayland
-Requires:       glib2
+# The package is for Fedora and openSUSE, which name some packages differently.
+Requires:       (qt6-qtdeclarative or qt6-declarative-imports)
+Requires:       (qt6-qtsvg or libQt6Svg6)
+Recommends:     (qt6-qtwayland or qt6-wayland)
+Requires:       /usr/bin/gio
 Requires:       xdg-desktop-portal
 # Shows the dialogs on desktops without a portal of their own.
 Recommends:     xdg-desktop-portal-gtk
-Requires:       systemd-udev
+Requires:       (systemd-udev or udev)
 
 %description
 Qt 6 workbench and command-line utility for profiles, DPI, polling, button

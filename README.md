@@ -33,7 +33,8 @@ be set over USB or the receiver. See the
 
 ## Install
 
-Packages are available for Fedora 45 (x86-64) and Debian 13 (amd64). Add the
+Packages are available for Fedora 45, Debian 13, Ubuntu 26.04 LTS, openSUSE Tumbleweed
+and Arch Linux, on 64-bit Intel and AMD computers. Ubuntu 24.04 LTS is too old. Add the
 [package repository](https://kbkozlev.github.io/Fury-Tanto-T4-Linux/) to get new
 versions with your normal system updates:
 
@@ -42,17 +43,24 @@ versions with your normal system updates:
 sudo dnf config-manager addrepo --from-repofile=https://kbkozlev.github.io/Fury-Tanto-T4-Linux/fury-tanto-t4.repo
 sudo dnf install fury-tanto-t4
 
-# Debian 13
+# Debian 13 and Ubuntu 26.04
 sudo wget -O /etc/apt/sources.list.d/fury-tanto-t4.sources https://kbkozlev.github.io/Fury-Tanto-T4-Linux/fury-tanto-t4.sources
 sudo apt update
 sudo apt install fury-tanto-t4
+
+# openSUSE Tumbleweed
+sudo zypper addrepo https://kbkozlev.github.io/Fury-Tanto-T4-Linux/fury-tanto-t4-opensuse.repo
+sudo zypper install fury-tanto-t4
 ```
+
+On Arch Linux, the repository page has the commands to add the repository and its
+signing key.
 
 If an older version is installed already, update it with
 `sudo dnf upgrade --refresh fury-tanto-t4`. `dnf reinstall` keeps the old version. On
-Debian, the commands above update it.
+Debian and Ubuntu, the commands above update it.
 
-On Fedora, `dnf` asks you to accept the signing key the first time. Its
+`dnf` and `zypper` ask you to accept the signing key the first time. Its
 fingerprint is shown on the repository page.
 
 To install one version without the repository, download a package from [GitHub Releases](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/latest).
@@ -62,8 +70,14 @@ Then, in the download folder:
 # Fedora 45
 sudo dnf install ./fury-tanto-t4-*.x86_64.rpm
 
-# Debian 13
+# Debian 13 and Ubuntu 26.04
 sudo apt install ./fury-tanto-t4_*_amd64.deb
+
+# openSUSE Tumbleweed: the Fedora package, which zypper reports as unsigned
+sudo zypper install ./fury-tanto-t4-*.x86_64.rpm
+
+# Arch Linux
+sudo pacman -U ./fury-tanto-t4-*-x86_64.pkg.tar.zst
 ```
 
 Reconnect the mouse or its 2.4 GHz receiver after installation so udev applies

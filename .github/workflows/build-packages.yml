@@ -1,6 +1,6 @@
 name: Build packages
 
-# Builds and tests both packages. Called by the Tests and Packages workflows.
+# Builds the packages and tests them on each distribution. Called by the Tests and Packages workflows.
 on:
   workflow_call:
 
@@ -76,11 +76,74 @@ jobs:
           path: dist/*.deb
           if-no-files-found: error
 
-  repository:
-    name: Package repository
+  arch:
+    name: Arch Linux package
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: docker.io/library/archlinux:latest
+    steps:
+      # Git must be present before checkout so the build can use git archive.
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed base-devel git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          . packaging/arch/PKGBUILD
+          pacman -S --noconfirm --needed "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"
+      # makepkg refuses to run as root.
+      - name: Build and test
+        run: |
+          useradd --create-home builder
+          chown -R builder .
+          su builder -c packaging/build-arch.sh
+      - name: Install, run and remove the package
+        run: tests/packaging/install.sh dist/*.pkg.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arch-package
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  # Ubuntu uses the Debian package and openSUSE the Fedora package.
+  shared:
+    name: ${{ matrix.name }}
     needs: [rpm, deb]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian package on Ubuntu 26.04
+            image: docker.io/library/ubuntu:26.04
+            artifact: debian-deb
+            prepare: apt-get update
+          - name: Fedora package on openSUSE
+            image: registry.opensuse.org/opensuse/tumbleweed:latest
+            artifact: fedora-rpm
+            prepare: zypper --non-interactive refresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+      - name: Install, run and remove the package
+        env:
+          IMAGE: ${{ matrix.image }}
+          PREPARE: ${{ matrix.prepare }}
+        run: |
+          docker run --rm --env DEBIAN_FRONTEND=noninteractive --env LANG=C.UTF-8 \
+            --volume "$PWD:/source:ro" --workdir /source "$IMAGE" \
+            sh -euc "$PREPARE; tests/packaging/install.sh dist/*"
+
+  repository:
+    name: Package repository
+    needs: [rpm, deb, arch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -91,5 +154,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download v1.1.0 --dir old --pattern '*.rpm' --pattern '*.deb'
-      - name: Install and upgrade with dnf and apt
+      - name: Install and upgrade from the repository
         run: tests/packaging/repository.sh old new
