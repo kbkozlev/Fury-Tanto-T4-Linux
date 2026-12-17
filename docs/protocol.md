@@ -163,7 +163,10 @@ select-attribute 0000fee3-0000-1000-8000-00805f9b34fb
 write "0x05 0x0f 0x01 0x00 0x13 0xe8 0x00 0x00 0xff 0x14 0x04 0x02 0x12" 0 request
 ```
 
-The receipt is `10 50 00 05`: over Bluetooth, the leading `03` is missing.
+`bluetoothctl` shows only the messages of the characteristic that is selected, so it does
+not show the receipt. To see it, run `gdbus monitor --system --dest org.bluez` in a second
+terminal before the write. The receipt is `10 50 00 05`, shown as `0x10, 0x50, 0x00, 0x05`:
+over Bluetooth, the leading `03` is missing. This example was run on a mouse (**tested**).
 
 ## 3. Connections
 
