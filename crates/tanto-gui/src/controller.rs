@@ -132,7 +132,7 @@ struct FoundProfile {
     source: ProfileSource,
     profile: Profile,
     stage: Option<u8>,
-    plays_macro: bool,
+    lost_macro: bool,
 }
 
 enum ProfileSource {
@@ -144,14 +144,14 @@ enum ProfileSource {
     Mouse,
 }
 
-/// Find the profile with the settings of the mouse, which has no names itself.
+/// Find the profile with the settings of the mouse, which does not keep its name.
 fn find_profile(settings: &MouseSettings, current: Profile, files: &[PathBuf]) -> FoundProfile {
     let stage = settings.profile().active_stage;
     let found = |source, profile| FoundProfile {
         source,
         profile,
         stage,
-        plays_macro: settings.plays_macro(),
+        lost_macro: settings.lost_macro(),
     };
     if settings.matches(&current) {
         return found(ProfileSource::Current, current);
@@ -825,7 +825,7 @@ impl ffi::Editor {
             ProfileSource::File(path) => ("file", file_url(path)),
             ProfileSource::Mouse => ("mouse", QUrl::default()),
         };
-        let lost_macro = matches!(found.source, ProfileSource::Mouse) && found.plays_macro;
+        let lost_macro = matches!(found.source, ProfileSource::Mouse) && found.lost_macro;
         let status = if lost_macro {
             "The macro could not be read. Choose it again before you change a button."
         } else {

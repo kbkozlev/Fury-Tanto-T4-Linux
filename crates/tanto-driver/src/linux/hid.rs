@@ -3,8 +3,8 @@ use crate::protocol::{
     Updates, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, decode_write_receipt,
 };
 use crate::readback::{
-    ACCESS_LENGTH, ACCESS_REPORT, MouseSettings, access_granted, access_request,
-    is_settings_report, is_stored,
+    ACCESS_LENGTH, ACCESS_REPORT, MACRO_LENGTH, MouseSettings, access_granted, access_request,
+    is_reply, is_stored, macro_access_request, macro_numbers,
 };
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
@@ -438,26 +438,26 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|_| before_write(io::Error::other("Another program is using the mouse.")))?;
     send_reports(reports, |report| {
-        let can_check = target.readable && !matches!(report, Report::Macro(_));
-        let mut confirmed = true;
+        let id = report.bytes()[0];
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
             send_macro(&mut file, &parts)?;
         } else {
             discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
             set_feature(&file, report.bytes()).map_err(ReportFailure::Transfer)?;
-            match wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT) {
-                Ok(()) => {}
-                Err(error) if can_check && error.kind() == io::ErrorKind::TimedOut => {
-                    confirmed = false;
-                }
-                Err(error) => return Err(ReportFailure::Receipt(error)),
-            }
         }
+        let confirmed = match wait_for_receipt(&mut file, id, RECEIPT_TIMEOUT) {
+            Ok(()) => true,
+            Err(error) if target.readable && error.kind() == io::ErrorKind::TimedOut => false,
+            Err(error) => return Err(ReportFailure::Receipt(error)),
+        };
         // Keep the lock through the pause, including for a one-block live write.
         std::thread::sleep(REPORT_INTERVAL);
-        if can_check {
-            let id = report.bytes()[0];
-            let read = read_report(id, report.bytes().len(), &mut |transfer| {
+        if target.readable {
+            let request = match report {
+                Report::Macro(bytes) => Some(macro_access_request(bytes[2])),
+                _ => access_request(id),
+            };
+            let read = read_report(request, report.bytes().len(), &mut |transfer| {
                 make_transfer(&file, transfer)
             });
             check_stored(report, confirmed, read)?;
@@ -493,7 +493,7 @@ fn send_macro(file: &mut File, parts: &[[u8; MACRO_PART_LENGTH]]) -> Result<(), 
         discard_queued_input(file).map_err(ReportFailure::Transfer)?;
         set_feature(file, part).map_err(ReportFailure::Transfer)?;
     }
-    wait_for_receipt(file, MACRO_REPORT, RECEIPT_TIMEOUT).map_err(ReportFailure::Receipt)
+    Ok(())
 }
 
 fn set_feature(file: &File, report: &[u8]) -> io::Result<()> {
@@ -567,18 +567,28 @@ fn read_each(
     reports: &[(u8, usize)],
     mut transfer: impl FnMut(Transfer) -> io::Result<Vec<u8>>,
 ) -> io::Result<Vec<Vec<u8>>> {
-    reports
-        .iter()
-        .map(|&(id, length)| read_report(id, length, &mut transfer))
-        .collect()
+    let mut read = Vec::new();
+    for &(id, length) in reports {
+        read.push(read_report(access_request(id), length, &mut transfer)?);
+    }
+    for number in read
+        .last()
+        .map(|buttons| macro_numbers(buttons))
+        .unwrap_or_default()
+    {
+        let request = Some(macro_access_request(number));
+        read.push(read_report(request, MACRO_LENGTH, &mut transfer)?);
+    }
+    Ok(read)
 }
 
 fn read_report(
-    id: u8,
+    request: Option<[u8; ACCESS_LENGTH]>,
     length: usize,
     transfer: &mut impl FnMut(Transfer) -> io::Result<Vec<u8>>,
 ) -> io::Result<Vec<u8>> {
-    let request = access_request(id).ok_or(io::ErrorKind::Unsupported)?;
+    let request = request.ok_or(io::ErrorKind::Unsupported)?;
+    let id = request[1];
     let mut answered = false;
     for _ in 0..READ_ATTEMPTS {
         // The receiver keeps replies that nobody read. They can be of another report,
@@ -604,7 +614,7 @@ fn read_report(
         if granted {
             answered = true;
             let report = transfer(Transfer::Get(id, length))?;
-            if is_settings_report(&report, id) {
+            if is_reply(&request, &report) {
                 return Ok(report);
             }
             for _ in 0..RECOVERY_WAITS {
@@ -939,6 +949,8 @@ mod tests {
         /// Comes from the mouse after some checks for access.
         coming: Option<(usize, Vec<u8>)>,
         asleep: bool,
+        /// What the mouse stores, or Main.
+        profile: Option<Profile>,
         /// Returns the second set of settings until it is left alone for this long.
         confused: usize,
         requests: Vec<u8>,
@@ -959,9 +971,15 @@ mod tests {
                 }
                 Transfer::Send(request) => {
                     self.requests.push(request[1]);
-                    let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+                    let profile = self.profile.clone().unwrap_or_else(Profile::main);
+                    let prepared = PreparedProfile::new(&profile).unwrap();
                     let mut reports = prepared.reports().iter().map(|report| report.bytes());
-                    let reply = reports.find(|report| report[0] == request[1]).unwrap();
+                    let is_macro = request[1] == MACRO_REPORT;
+                    let reply = reports
+                        .find(|report| {
+                            report[0] == request[1] && (!is_macro || report[2] == request[4])
+                        })
+                        .unwrap();
                     let mut reply = reply.to_vec();
                     if self.confused > 0 {
                         self.confused = 60;
@@ -1021,6 +1039,35 @@ mod tests {
             receiver.transfer(transfer)
         });
         assert_eq!(late.unwrap(), expected);
+    }
+
+    #[test]
+    fn reads_the_macros_that_buttons_play() {
+        use crate::profile::{MACRO, Macro, MacroEvent};
+        let mut profile = Profile::main();
+        for (index, name) in ["One", "Two"].into_iter().enumerate() {
+            profile.macros.push(Macro {
+                name: name.into(),
+                events: [true, false]
+                    .map(|pressed| MacroEvent {
+                        code: 4 + index as u8,
+                        pressed,
+                        delay_ms: 10,
+                    })
+                    .to_vec(),
+            });
+            profile.macro_bindings[4 + index] = Some(name.into());
+        }
+        profile.forward_action = Some(MACRO);
+        profile.back_action = Some(MACRO);
+        let mut receiver = FakeReceiver {
+            profile: Some(profile.clone()),
+            ..FakeReceiver::default()
+        };
+        let reports = receiver.read().unwrap();
+        assert_eq!(receiver.requests, [4, 5, 6, 8, 9, 9]);
+        let settings = MouseSettings::decode(&reports).unwrap();
+        assert_eq!(settings.profile(), &profile);
     }
 
     #[test]

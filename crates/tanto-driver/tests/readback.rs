@@ -1,8 +1,11 @@
-use tanto_driver::profile::{CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, TEMPORARY_DPI};
+use tanto_driver::profile::{
+    CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, MacroRepeat, Profile, TEMPORARY_DPI,
+};
 use tanto_driver::profile::{DpiStage, Shortcut};
 use tanto_driver::protocol::{PreparedProfile, Report};
 use tanto_driver::readback::{
-    MouseSettings, access_granted, access_request, is_settings_report, is_stored,
+    MouseSettings, access_granted, access_request, is_reply, is_settings_report, is_stored,
+    macro_access_request, macro_numbers,
 };
 
 /// What a real mouse returned: first over the receiver, then over the cable.
@@ -44,7 +47,7 @@ fn decodes_what_a_real_mouse_returned() {
     expected.advanced.sleep_seconds = Some(1800);
     expected.advanced.hibernation_minutes = Some(60);
     assert_eq!(settings.profile(), &expected);
-    assert!(!settings.plays_macro());
+    assert!(!settings.lost_macro());
 
     for (report, length) in reports.iter_mut().zip(CABLE_LENGTHS) {
         report[1] = length;
@@ -127,27 +130,176 @@ fn finds_the_profile_that_is_on_the_mouse() {
     assert!(main.matches(&Profile::default()));
 }
 
+/// What a real mouse returned: a macro that was never stored, one without a name
+/// stored by an older version of this driver, and one with a name.
+fn real_macros() -> [Vec<u8>; 3] {
+    let mut empty = vec![0xff; 131];
+    empty[..3].copy_from_slice(&[9, 0x85, 3]);
+    let mut unnamed = vec![0; 131];
+    unnamed[..8].copy_from_slice(&[9, 0x85, 6, 0, 0, 0, 0, 1]);
+    unnamed[28..33].copy_from_slice(&[2, 5, 4, 0x85, 4]);
+    unnamed[129] = 0x95;
+    let mut named = from_hex("098507000000000247 72c3bcc39f652031");
+    named.resize(28, 0);
+    named.push(50);
+    for key in 4..29 {
+        named.extend([key + 1, key, (key + 1) | 0x80, key]);
+    }
+    named.extend([0x76, 0x17]);
+    [empty, unnamed, named]
+}
+
+fn with_macro_button(index: usize, number: u8) -> Vec<Vec<u8>> {
+    let mut reports = mouse_reports();
+    let slot = [0, 1, 2, 5, 6, 7][index];
+    let buttons = &mut reports[3];
+    buttons[3 + slot * 3..6 + slot * 3].copy_from_slice(&[0x12, 0, number]);
+    let sum: u16 = buttons[3..57].iter().map(|&byte| u16::from(byte)).sum();
+    buttons[57..].copy_from_slice(&sum.to_be_bytes());
+    reports
+}
+
 #[test]
-fn names_no_macro_but_still_finds_its_profile() {
+fn decodes_macros_that_a_real_mouse_returned() {
+    let [empty, unnamed, named] = real_macros();
+    // The test macro had 50 steps. A profile holds 46, like the Windows app.
+    let mut fits = named.clone();
+    fits[28] = 46;
+    fits[121..129].fill(0);
+    let sum: u16 = fits[3..129].iter().map(|&byte| u16::from(byte)).sum();
+    fits[129..].copy_from_slice(&sum.to_le_bytes());
+    let mut reports = with_macro_button(4, 7);
+    assert_eq!(macro_numbers(&reports[3]), [7]);
+    assert!(macro_numbers(&mouse_reports()[3]).is_empty());
+    reports.push(fits);
+    let settings = MouseSettings::decode(&reports).unwrap();
+    let profile = settings.profile();
+    assert!(!settings.lost_macro());
+    assert_eq!(
+        profile.macro_bindings[4].as_deref(),
+        Some("Gr\u{fc}\u{df}e 1")
+    );
+    assert_eq!(profile.macro_repeats[4], MacroRepeat::Times(2));
+    assert_eq!(profile.macros[0].events.len(), 46);
+    let mut reports = with_macro_button(4, 7);
+    reports.push(named.clone());
+    assert!(MouseSettings::decode(&reports).unwrap().lost_macro());
+
+    let mut reports = with_macro_button(3, 6);
+    reports.push(unnamed);
+    let settings = MouseSettings::decode(&reports).unwrap();
+    let name = settings.profile().macro_bindings[3].clone().unwrap();
+    assert_eq!(name, "DPI button macro");
+    let key = |pressed| MacroEvent {
+        code: 4,
+        pressed,
+        delay_ms: 50,
+    };
+    assert_eq!(settings.profile().macros[0].events, [key(true), key(false)]);
+
+    // Missing, never stored or damaged: the button has no macro chosen.
+    let mut damaged = named;
+    damaged[40] ^= 1;
+    damaged[2] = 3;
+    for lost in [None, Some(empty), Some(damaged)] {
+        let mut reports = with_macro_button(2, 3);
+        reports.extend(lost);
+        let settings = MouseSettings::decode(&reports).unwrap();
+        assert!(settings.lost_macro());
+        assert_eq!(settings.profile().other_actions[2], Some(MACRO));
+        // Sending it would replace the macro with nothing, so it must be chosen first.
+        assert!(PreparedProfile::new(settings.profile()).is_err());
+    }
+}
+
+fn macro_profile() -> Profile {
     let mut profile = Profile::main();
-    profile.macros = vec![Macro {
-        name: "Copy".into(),
+    let entry = |name: &str, delay_ms| Macro {
+        name: name.into(),
         events: [true, false]
             .map(|pressed| MacroEvent {
                 code: 0x06,
                 pressed,
-                delay_ms: 10,
+                delay_ms,
             })
             .to_vec(),
-    }];
+    };
+    profile.macros = vec![entry("Copy", 10), entry("Slow", 1500), entry("Unused", 10)];
     profile.forward_action = Some(MACRO);
     profile.macro_bindings[4] = Some("Copy".into());
-    let settings = MouseSettings::decode(&written(&profile)).unwrap();
-    assert!(settings.plays_macro() && settings.matches(&profile));
-    assert_eq!(settings.profile().forward_action, Some(MACRO));
-    assert_eq!(settings.profile().macro_bindings[4], None);
-    // Sending it would replace the macro with nothing, so it must be chosen first.
-    assert!(PreparedProfile::new(settings.profile()).is_err());
+    profile.macro_repeats[4] = MacroRepeat::WhileHeld;
+    profile.back_action = Some(MACRO);
+    profile.macro_bindings[5] = Some("Slow".into());
+    profile
+}
+
+fn all_written(profile: &Profile) -> Vec<Vec<u8>> {
+    let prepared = PreparedProfile::new(profile).unwrap();
+    let reports = prepared.reports().iter();
+    reports.map(|report| report.bytes().to_vec()).collect()
+}
+
+#[test]
+fn macros_survive_a_round_trip() {
+    let mut profile = macro_profile();
+    let settings = MouseSettings::decode(&all_written(&profile)).unwrap();
+    assert!(settings.matches(&profile));
+    profile.macros.pop();
+    assert_eq!(settings.profile(), &profile);
+
+    // Names do not count, because long ones are cut.
+    profile.macros[0].name = "A name that is too long for the mouse".into();
+    profile.macro_bindings[4] = Some(profile.macros[0].name.clone());
+    assert!(settings.matches(&profile));
+    let mut other = profile.clone();
+    other.macros[0].events[0].delay_ms = 100;
+    assert!(!settings.matches(&other));
+    let mut other = profile.clone();
+    other.macro_repeats[4] = MacroRepeat::Times(1);
+    assert!(!settings.matches(&other));
+    assert!(
+        !MouseSettings::decode(&written(&profile))
+            .unwrap()
+            .matches(&profile)
+    );
+}
+
+#[test]
+fn one_macro_on_two_buttons_stays_one_macro() {
+    let mut profile = macro_profile();
+    profile.macro_bindings[5] = Some("Copy".into());
+    let settings = MouseSettings::decode(&all_written(&profile)).unwrap();
+    assert_eq!(settings.profile().macros.len(), 1);
+    assert_eq!(settings.profile().macro_bindings, profile.macro_bindings);
+
+    // Different macros whose names are cut to the same text.
+    let mut profile = macro_profile();
+    for (index, end) in [(0, "one"), (1, "two")] {
+        let name = format!("The same first letters {end}");
+        profile.macro_bindings[4 + index] = Some(name.clone());
+        profile.macros[index].name = name;
+    }
+    let settings = MouseSettings::decode(&all_written(&profile)).unwrap();
+    let names: Vec<_> = settings
+        .profile()
+        .macros
+        .iter()
+        .map(|entry| &*entry.name)
+        .collect();
+    assert_eq!(names, ["The same first lette", "The same first lette 2"]);
+    assert!(settings.matches(&profile));
+}
+
+#[test]
+fn checks_that_a_macro_is_stored() {
+    let prepared = PreparedProfile::new(&macro_profile()).unwrap();
+    let sent = &prepared.reports()[4];
+    let mut read = sent.bytes().to_vec();
+    read[1] += 2;
+    read[129..].reverse();
+    assert!(is_stored(sent, &read));
+    assert!(!is_stored(sent, &real_macros()[2]));
+    assert!(!is_stored(sent, prepared.reports()[5].bytes()));
 }
 
 #[test]
@@ -177,6 +329,10 @@ fn asks_only_for_the_settings_reports() {
         .filter(|id| access_request(*id).is_some())
         .collect();
     assert_eq!(allowed, [0x04, 0x05, 0x06, 0x08]);
+    let request = macro_access_request(7);
+    assert_eq!(request, [0xa0, 9, 0x83, 0, 7, 0, 0, 0]);
+    assert!(is_reply(&request, &real_macros()[2]));
+    assert!(!is_reply(&request, &real_macros()[1]));
     assert!(access_granted(&[0xa0, 1, 0, 0, 0, 0, 0, 0]));
     assert!(!access_granted(&[0xa0, 0]));
     assert!(!access_granted(&[]));

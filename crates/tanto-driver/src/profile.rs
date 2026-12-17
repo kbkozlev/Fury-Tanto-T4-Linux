@@ -97,7 +97,7 @@ pub struct Macro {
 }
 
 impl Macro {
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err("Use a macro name from 1 to 80 characters.".into());
         }

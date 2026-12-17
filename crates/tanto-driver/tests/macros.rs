@@ -52,11 +52,12 @@ fn encodes_the_macro_report_and_its_button() {
 
     let mut first = [0; 64];
     first[..9].copy_from_slice(&[9, 0x40, 8, 0, 0, 0, 0, 0, 2]);
+    first[9..13].copy_from_slice(b"Test");
     first[29..38].copy_from_slice(&[4, 0x0b, A, 0x9f, A, 0x33, B, 0xc7, B]);
     let mut second = [0; 64];
     second[..4].copy_from_slice(&[9, 0x40, 8, 1]);
     let mut last = [0; 64];
-    last[..12].copy_from_slice(&[9, 0x0c, 8, 2, 0, 0, 0, 0, 0, 0, 0x01, 0xbc]);
+    last[..12].copy_from_slice(&[9, 0x0c, 8, 2, 0, 0, 0, 0, 0, 0, 0x03, 0x5c]);
     assert_eq!(reports[4].macro_parts(true), Some([first, second, last]));
     last[1] = 0x40;
     assert_eq!(reports[4].macro_parts(false), Some([first, second, last]));
@@ -65,6 +66,18 @@ fn encodes_the_macro_report_and_its_button() {
             .iter()
             .all(|report| report.macro_parts(true).is_none())
     );
+}
+
+#[test]
+fn cuts_a_long_name_at_a_whole_letter() {
+    let mut profile = profile(
+        vec![event(A, true, 10), event(A, false, 10)],
+        MacroRepeat::default(),
+    );
+    profile.macros[0].name = "Nineteen letters ab\u{fc} and more".into();
+    profile.macro_bindings[5] = Some(profile.macros[0].name.clone());
+    let reports = prepare_block(&profile, 0x08).unwrap();
+    assert_eq!(&reports[1].bytes()[8..28], b"Nineteen letters ab\0");
 }
 
 #[test]

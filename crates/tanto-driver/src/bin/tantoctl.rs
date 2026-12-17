@@ -66,8 +66,8 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             let settings = select(node)?.read_settings()?;
             settings.profile().save(Path::new(path))?;
             println!("Saved to {path}.");
-            if settings.plays_macro() {
-                println!("The steps of its macros are missing: they cannot be read.");
+            if settings.lost_macro() {
+                println!("A macro is missing: it could not be read.");
             }
         }
         ["profile", "apply", path, "--device", node, "--apply"] => {

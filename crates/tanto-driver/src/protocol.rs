@@ -313,17 +313,28 @@ fn prepare_macros(profile: &Profile) -> Result<Vec<Report>, String> {
     Ok(reports)
 }
 
-const MACRO_MAX_STEPS: usize = 50;
+pub(crate) const MACRO_MAX_STEPS: usize = 50;
 /// In place of a key: wait for this many times 200 ms.
-const MACRO_WAIT: u8 = 0x03;
-const MACRO_WAIT_MS: u16 = 200;
-const MACRO_RELEASE: u8 = 0x80;
+pub(crate) const MACRO_WAIT: u8 = 0x03;
+pub(crate) const MACRO_WAIT_MS: u16 = 200;
+pub(crate) const MACRO_RELEASE: u8 = 0x80;
 /// The delay of a step has seven bits, in units of 10 ms.
 const MACRO_MAX_DELAY: u16 = 0x7f;
 
 /// Tell why the mouse could not play this macro.
 pub fn check_macro(entry: &Macro) -> Result<(), String> {
     prepare_macro(entry, 1, MacroRepeat::default()).map(drop)
+}
+
+/// Where the mouse keeps the name of a macro, as UTF-8.
+pub(crate) const MACRO_NAME: std::ops::Range<usize> = 8..28;
+
+fn short_name(name: &str) -> &str {
+    let mut end = name.len().min(MACRO_NAME.len());
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
 }
 
 fn macro_key_name(code: u8) -> String {
@@ -382,6 +393,8 @@ fn prepare_macro(entry: &Macro, slot: u8, repeat: MacroRepeat) -> Result<Report,
     };
     bytes[..4].copy_from_slice(&[MACRO_REPORT, 131, slot, mode]);
     bytes[7] = count;
+    let name = short_name(&entry.name).as_bytes();
+    bytes[MACRO_NAME][..name.len()].copy_from_slice(name);
     bytes[28] = steps.len() as u8;
     for (target, step) in bytes[29..129].chunks_exact_mut(2).zip(&steps) {
         target.copy_from_slice(step);
