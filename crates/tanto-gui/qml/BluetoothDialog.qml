@@ -9,7 +9,7 @@ Dialog {
     objectName: "bluetoothDialog"
     anchors.centerIn: parent
     width: Math.min(app.width - 80, 460)
-    title: "Replace the settings on the mouse?"
+    title: "Use the settings shown here?"
     modal: true
 
     onOpened: cancelChange.forceActiveFocus()
@@ -21,14 +21,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: "Settings can’t be read over Bluetooth. Changing one button also replaces all other buttons with the ones shown here. DPI and power settings work the same way."
-        }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            color: palette.midlight
-            text: "To keep them, first choose the profile that is on the mouse."
+            text: "The app can’t read the mouse’s settings over Bluetooth. Your change may also replace other settings on the mouse with the ones shown here."
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight
@@ -40,7 +33,7 @@ Dialog {
             }
             Button {
                 objectName: "bluetoothReplace"
-                text: "Replace"
+                text: "Use these settings"
                 onClicked: bluetoothDialog.accept()
             }
         }

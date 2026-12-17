@@ -142,8 +142,9 @@ usages, named after the US keyboard layout:
 - The mouse cannot be read over Bluetooth, and the app shows a warning there. Choose the
   profile that is on the mouse before you change something: an edit replaces all button,
   DPI or power settings with the ones shown. The app asks before the first change, once for
-  each mouse until you close the app. **Cancel** takes the change back. It does not ask
-  after you have applied a profile, because it then knows what is on the mouse.
+  each mouse until you close the app. **Use these settings** sends the change, **Cancel**
+  takes it back. It does not ask after you have applied a profile, because it then knows
+  what is on the mouse.
 - Macros are read with their steps and the first
   20 letters of their name. Macros saved to the mouse by version 1.5 or older have no
   name there and are named after their button.
