@@ -23,6 +23,7 @@ Contributions are published under the license of the project, the GNU General Pu
 License, version 3 or later.
 
 Before sending anything new to the mouse, read the [protocol notes](docs/protocol.md).
+A test compares their tables and examples with the driver, so change both together.
 
 ## Code
 
