@@ -232,6 +232,8 @@ fn info() {
                 }
                 if !device.supports_configuration() {
                     line.push_str(" · discovery only");
+                } else if !device.has_access() {
+                    line.push_str(" · no access, reconnect it");
                 } else if !device.supports_full_profile() {
                     line.push_str(" · DPI, polling and buttons only");
                 }

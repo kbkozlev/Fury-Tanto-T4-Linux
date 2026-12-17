@@ -57,9 +57,10 @@ ToolBar {
                     wrapMode: Text.Wrap
                 }
                 Label {
+                    objectName: "deviceHint"
                     visible: text.length > 0
                     Layout.fillWidth: true
-                    color: Theme.midlight
+                    color: app.canWrite ? Theme.midlight : Theme.warning
                     text: app.deviceWriteHint
                     wrapMode: Text.Wrap
                 }

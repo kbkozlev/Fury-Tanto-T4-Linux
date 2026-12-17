@@ -9,6 +9,7 @@ use crate::readback::{
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use nix::unistd::{AccessFlags, access};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{File, OpenOptions, read_dir, read_to_string};
@@ -51,6 +52,7 @@ pub struct UsbDevice {
     pub mode: UsbMode,
     pub port: String,
     target: Option<Target>,
+    has_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +96,12 @@ impl UsbDevice {
         self.target.as_ref().is_some_and(|target| target.readable)
     }
 
+    /// The system lets this user open the configuration interface. It does not until the
+    /// mouse is reconnected after the access rule was installed.
+    pub fn has_access(&self) -> bool {
+        self.has_access
+    }
+
     fn configuration_target(&self) -> io::Result<&Target> {
         self.target
             .as_ref()
@@ -102,10 +110,19 @@ impl UsbDevice {
 }
 
 pub fn discover_usb() -> io::Result<Vec<UsbDevice>> {
-    discover_at(Path::new("/sys"), Path::new("/dev"))
+    discover_at(Path::new("/sys"), Path::new("/dev"), may_open)
 }
 
-fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
+/// Only a refused access counts. Other errors show up when the mouse is used.
+fn may_open(node: &Path) -> bool {
+    access(node, AccessFlags::R_OK | AccessFlags::W_OK) != Err(nix::errno::Errno::EACCES)
+}
+
+fn discover_at(
+    sys: &Path,
+    dev: &Path,
+    may_open: impl Fn(&Path) -> bool,
+) -> io::Result<Vec<UsbDevice>> {
     let mut devices = BTreeMap::new();
     for entry in read_dir(sys.join("bus/usb/devices"))?.flatten() {
         let path = entry.path();
@@ -119,6 +136,7 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
                     mode,
                     port: entry.file_name().to_string_lossy().into_owned(),
                     target: None,
+                    has_access: false,
                 },
             );
         }
@@ -174,8 +192,10 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
         if device.target.is_some() {
             ambiguous.insert(usb.to_path_buf());
         }
+        let node = dev.join(entry.file_name());
+        device.has_access = may_open(&node);
         device.target = Some(Target {
-            node: dev.join(entry.file_name()),
+            node,
             usb: usb.into(),
             hid,
             device_number,
@@ -286,6 +306,13 @@ nix::ioctl_read!(raw_info, b'H', 0x03, RawInfo);
 nix::ioctl_read!(descriptor_size, b'H', 0x01, libc::c_int);
 nix::ioctl_read!(raw_descriptor, b'H', 0x02, RawDescriptor);
 
+fn open_error(error: io::Error) -> io::Error {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied => io::Error::new(error.kind(), NO_ACCESS),
+        _ => error,
+    }
+}
+
 impl Target {
     fn feature_layout(&self) -> &'static [(u8, usize)] {
         if self.full_profile {
@@ -301,7 +328,8 @@ impl Target {
             .read(true)
             .write(write)
             .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-            .open(&self.node)?;
+            .open(&self.node)
+            .map_err(open_error)?;
         let metadata = file.metadata()?;
         if !metadata.file_type().is_char_device() {
             return Err(stale());
@@ -357,6 +385,8 @@ pub struct ApplyError {
 }
 
 pub const NOT_ANSWERING: &str = "The mouse is not answering. Move it to wake it.";
+
+pub const NO_ACCESS: &str = "No access to the mouse. Reconnect it.";
 
 /// Errors of the system have no full stop.
 fn sentence(error: &io::Error) -> String {
@@ -900,7 +930,11 @@ mod tests {
             }
         }
 
-        let devices = discover_at(&tree.0, &dev).unwrap();
+        let refused = dev.join("hidraw1-6-02");
+        let devices = discover_at(&tree.0, &dev, |node| node != refused).unwrap();
+        // Without access the mouse is still listed, with its node.
+        let access: Vec<_> = devices.iter().map(UsbDevice::has_access).collect();
+        assert_eq!(access, [true, false, true, false]);
         assert_eq!(devices.len(), 4);
         assert!(devices[0].supports_full_profile());
         assert_eq!(
@@ -940,6 +974,19 @@ mod tests {
         with_profile_reports(&devices[2], &prepared, |reports| {
             assert_eq!(reports, &prepared.limited_receiver_reports());
         });
+    }
+
+    #[test]
+    fn says_how_to_get_access() {
+        let denied = open_error(io::Error::from_raw_os_error(libc::EACCES));
+        assert_eq!(
+            ApplyError::before_write(denied).to_string(),
+            "Could not save. No access to the mouse. Reconnect it."
+        );
+        let gone = open_error(io::Error::from_raw_os_error(libc::ENODEV));
+        assert_eq!(gone.raw_os_error(), Some(libc::ENODEV));
+        assert!(may_open(Path::new("/dev/null")));
+        assert!(may_open(Path::new("/dev/no-such-node")));
     }
 
     /// A receiver that keeps the replies nobody read, like the real one.

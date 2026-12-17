@@ -205,7 +205,7 @@ ApplicationWindow {
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
-            editor.status = "Not applied. Connect the mouse."
+            editor.status = "Not applied. " + (deviceWriteHint || "Connect the mouse.")
             notice.show(editor.status, true)
         }
     }
