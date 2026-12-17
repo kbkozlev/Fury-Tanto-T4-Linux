@@ -19,6 +19,9 @@ limit of the mouse is, and it should be tested on one.
 3. Open a pull request with `Closes #number` in its description. **All tests** must
    pass before it can be merged.
 
+Contributions are published under the license of the project, the GNU General Public
+License, version 3 or later.
+
 Before sending anything new to the mouse, read the [protocol notes](docs/protocol.md).
 
 ## Code

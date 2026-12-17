@@ -10,6 +10,7 @@ AppTest {
         const dialog = control("aboutDialog")
         tryCompare(dialog, "opened", true)
         compare(control("aboutVersion").text, "Version 9.8.7")
+        verify(control("aboutLicense").text.includes("version 3 or later"))
         click("closeAbout")
         tryCompare(dialog, "visible", false)
         compare(editor.writes.length, 0)

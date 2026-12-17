@@ -76,4 +76,11 @@ the app with sudo. The packages also install `tantoctl`.
 - [Mouse protocol](docs/protocol.md)
 - [Releasing](docs/releasing.md)
 
-This is not an official Fury product. Licensed under the [MIT license](LICENSE).
+This is not an official Fury product.
+
+## License
+
+Fury Tanto T4 Linux is free software: you can redistribute it and/or modify it under
+the terms of the [GNU General Public License](LICENSE), version 3 or (at your option)
+any later version. It comes without any warranty. Versions up to 1.5.0 were published
+under the MIT license.
