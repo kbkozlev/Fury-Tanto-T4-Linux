@@ -66,6 +66,7 @@ ApplicationWindow {
     // often reading them failed.
     property string readId: ""
     property int readFailures: 0
+    property bool reading: false
     property int inFlightReport: 0
     property bool applying: false
     property var rejectedBlocks: []
@@ -225,11 +226,16 @@ ApplicationWindow {
             return
         if (dirty || macroChanged || liveQueue.length > 0)
             readId = selectedId
-        else if (editor.readMouse(devicePicker.currentIndex, serialise()))
+        else if (editor.readMouse(devicePicker.currentIndex, serialise())) {
             readId = selectedId
+            reading = true
+        }
     }
 
     function showMouseSettings(found) {
+        // The user did not wait for the answer.
+        if (dirty || macroChanged || liveQueue.length > 0)
+            return
         if (found.source === "main") {
             loadLocal(JSON.stringify(mainPreset), "Main", false)
             profileUrl = ""
@@ -520,8 +526,10 @@ ApplicationWindow {
                 window.mouseStage = liveDpiStage
         }
         onBusyChanged: {
-            if (!busy)
+            if (!busy) {
+                window.reading = false
                 Qt.callLater(window.flushLiveQueue)
+            }
         }
         Component.onCompleted: {
             refreshProfiles()
@@ -693,7 +701,7 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
-        enabled: !editor.busy || editor.liveWriting
+        enabled: !editor.busy || editor.liveWriting || window.reading
         spacing: 0
 
         ButtonPanel {

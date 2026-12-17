@@ -71,6 +71,20 @@ AppTest {
         compare(editor.reads, 0)
     }
 
+    function test_edit_during_reading_is_kept() {
+        editor.onMouse = {
+            source: "mouse",
+            profile: mouseProfile()
+        }
+        connectMouse(editor.readableUsb)
+        tryCompare(app, "reading", true)
+        app.edit(profile => profile.advanced.sleep_seconds = 60, power)
+        compare(sentReports(), [power])
+        compare(app.profileName, "Main")
+        compare(app.profile.advanced.sleep_seconds, 60)
+        compare(app.reading, false)
+    }
+
     function test_applied_profile_is_not_replaced() {
         connectMouse(null)
         app.openMain()

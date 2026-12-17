@@ -42,8 +42,10 @@ impl MouseSettings {
         let [dpi, power, polling, buttons] = reports else {
             return Err("The mouse did not return all settings.".into());
         };
-        for (report, (id, length)) in reports.iter().zip(WIRED_FEATURE_LENGTHS) {
-            check(report, id, length)?;
+        for (report, (id, _)) in reports.iter().zip(WIRED_FEATURE_LENGTHS) {
+            if !is_settings_report(report, id) {
+                return Err(format!("The mouse returned an invalid report {id:#04x}."));
+            }
         }
         let mut profile = Profile::default();
         decode_dpi(dpi, &mut profile)?;
@@ -97,26 +99,30 @@ impl MouseSettings {
     }
 }
 
-fn check(report: &[u8], id: u8, length: usize) -> Result<(), String> {
-    let error = || Err(format!("The mouse returned an invalid report {id:#04x}."));
-    if report.len() != length || report[0] != id {
-        return error();
+/// Whether this is an undamaged settings report. A receiver can also return an old
+/// reply of another report, or one of another of the five sets of settings.
+pub fn is_settings_report(report: &[u8], id: u8) -> bool {
+    let Some(&(_, length)) = WIRED_FEATURE_LENGTHS.iter().find(|entry| entry.0 == id) else {
+        return false;
+    };
+    let Some([_, _, written_length, ..]) = access_request(id) else {
+        return false;
+    };
+    // The receiver adds 2 to the length byte. The third byte is the set: this driver
+    // writes only the first one.
+    if report.len() != length
+        || report[0] != id
+        || ![written_length, written_length + 2].contains(&report[1])
+        || report[2] != 1
+    {
+        return false;
     }
-    // The second byte is the length, and the receiver adds 2 to it.
     if id == 0x06 {
-        return if report[4] == !report[3] {
-            Ok(())
-        } else {
-            error()
-        };
+        return report[4] == !report[3];
     }
     let (data, checksum) = report[3..].split_at(length - 5);
     let sum: u16 = data.iter().map(|&byte| u16::from(byte)).sum();
-    if checksum == sum.to_be_bytes() {
-        Ok(())
-    } else {
-        error()
-    }
+    checksum == sum.to_be_bytes()
 }
 
 fn decode_dpi(report: &[u8], profile: &mut Profile) -> Result<(), String> {

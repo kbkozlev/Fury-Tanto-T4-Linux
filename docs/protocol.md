@@ -32,9 +32,28 @@ been asked for access, once for each read (**tested** with `0x04`, `0x05`, `0x06
 1. Write the Feature Report `a0 id length 00 01 00 00 00`, with the ID and length of a
    settings report from the table below. The length is the second byte of the report:
    `38`, `0f`, `09` or `3b`.
-2. Read Feature Report `0xa0` until its second byte is 1.
+2. Read Feature Report `0xa0` until its second byte is 1. Over the receiver this takes
+   about 0.2 seconds. Do not repeat the request meanwhile.
 3. Read the report. It has the layout described below. Over the receiver, its second byte
    is 2 higher than in a write.
+
+The receiver keeps replies that nobody read, and returns them to a later request, also for
+another report (**tested**). If `0xa0` grants access before anything was requested, there
+is such a reply: read it and throw it away.
+
+The fifth byte of the request, here `01`, selects one of five sets of settings that the
+mouse stores, and the third byte of every settings report is the number of its set
+(**tested**, by reading all five). The driver and the Windows app use only set 1; the
+others had default values.
+
+Requests that overlap confuse the receiver: it then returns set 2, or data that is no
+report at all, for as long as it is asked. It recovers when it is left alone for 3
+seconds (**tested**). So wait for each reply, check the report ID, the set number and the
+checksum, and pause before asking again.
+
+Report `0x0c`, read the same way with the length `0a`, returned `0c 0c 01 01 fe 01`.
+According to the notes for the X11, the fourth byte is the set in use, followed by its
+inverse and by the number of sets that can be switched between.
 
 Without the first two steps every read times out after 5 seconds, over the cable and the
 receiver (**tested**). Reading macros, `0x09`, has not been tried. The sequence comes

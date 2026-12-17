@@ -1,7 +1,7 @@
 use tanto_driver::profile::{CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, TEMPORARY_DPI};
 use tanto_driver::profile::{DpiStage, Shortcut};
 use tanto_driver::protocol::{PreparedProfile, Report};
-use tanto_driver::readback::{MouseSettings, access_granted, access_request};
+use tanto_driver::readback::{MouseSettings, access_granted, access_request, is_settings_report};
 
 /// What a real mouse returned: first over the receiver, then over the cable.
 const RECEIVER: [&str; 4] = [
@@ -61,6 +61,12 @@ fn rejects_reports_that_are_damaged_or_unknown() {
         assert!(MouseSettings::decode(&reports).is_err(), "report {index}");
     }
     assert!(MouseSettings::decode(&mouse_reports()[..3]).is_err());
+    // A real receiver returned this old reply when it was asked for the DPI report.
+    let old = from_hex("083d0200000300000400000d00003c00000d0000060000050000");
+    assert!(!is_settings_report(&old, 0x04));
+    let mut other_set = mouse_reports().remove(0);
+    other_set[2] = 2;
+    assert!(!is_settings_report(&other_set, 0x04));
 
     // Valid checksums, but values that the driver does not know.
     for (report, byte, value) in [(0, 8, 0x07), (0, 16, 2), (0, 24, 9), (3, 3, 0x77)] {
