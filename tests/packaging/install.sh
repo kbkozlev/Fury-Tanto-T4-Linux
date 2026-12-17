@@ -22,6 +22,8 @@ test "$(tanto-gui --version)" = "tanto-gui $version"
 tantoctl profile main /tmp/tanto-main.json
 tantoctl profile preview /tmp/tanto-main.json > /dev/null
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software tanto-gui --smoke-test
+# The app must run with later Qt versions too. See packaging/qt-tools/qmlcachegen.
+if grep -aq PRIVATE_API /usr/bin/tanto-gui; then exit 1; fi
 test -f /usr/lib/udev/rules.d/71-tanto-t4.rules
 # Containers often leave out manuals, so ask the package itself.
 case $package in

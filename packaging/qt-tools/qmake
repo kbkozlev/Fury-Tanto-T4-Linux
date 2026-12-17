@@ -1,0 +1,8 @@
+#!/bin/sh
+# The qmake for building packages. It is the normal qmake, but lets the build find the
+# qmlcachegen in this folder first. See there for the reason.
+if [ "$*" = '-query QT_HOST_LIBEXECS/get' ]; then
+    CDPATH='' cd -- "$(dirname -- "$0")" && pwd
+else
+    exec qmake6 "$@"
+fi
