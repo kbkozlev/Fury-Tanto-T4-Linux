@@ -631,7 +631,7 @@ fn lost_in_windows(profile: &Profile) -> Vec<String> {
         .any(|&dpi| dpi != WINDOWS_TEMPORARY_DPI)
     {
         lost.push(format!(
-            "The temporary DPI is always {WINDOWS_TEMPORARY_DPI} there."
+            "The temporary DPI was set to {WINDOWS_TEMPORARY_DPI}."
         ));
     }
     let (used, unused): (Vec<_>, Vec<_>) = profile
