@@ -1,7 +1,9 @@
 use tanto_driver::profile::{CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, TEMPORARY_DPI};
 use tanto_driver::profile::{DpiStage, Shortcut};
 use tanto_driver::protocol::{PreparedProfile, Report};
-use tanto_driver::readback::{MouseSettings, access_granted, access_request, is_settings_report};
+use tanto_driver::readback::{
+    MouseSettings, access_granted, access_request, is_settings_report, is_stored,
+};
 
 /// What a real mouse returned: first over the receiver, then over the cable.
 const RECEIVER: [&str; 4] = [
@@ -146,6 +148,26 @@ fn names_no_macro_but_still_finds_its_profile() {
     assert_eq!(settings.profile().macro_bindings[4], None);
     // Sending it would replace the macro with nothing, so it must be chosen first.
     assert!(PreparedProfile::new(settings.profile()).is_err());
+}
+
+#[test]
+fn compares_what_was_sent_with_what_is_stored() {
+    let mut profile = Profile::main();
+    profile.active_stage = Some(3);
+    profile.advanced.sleep_seconds = Some(1800);
+    profile.advanced.hibernation_minutes = Some(60);
+    let prepared = PreparedProfile::new(&profile).unwrap();
+    for (sent, read) in prepared.reports().iter().zip(mouse_reports()) {
+        assert!(is_stored(sent, &read), "{}", sent.name());
+    }
+    // The DPI button may have switched the stage in the meantime.
+    profile.active_stage = Some(1);
+    let dpi = PreparedProfile::new(&profile).unwrap().reports()[0];
+    assert!(is_stored(&dpi, &mouse_reports()[0]));
+    profile.stages[0].dpi = Some(850);
+    let dpi = PreparedProfile::new(&profile).unwrap().reports()[0];
+    assert!(!is_stored(&dpi, &mouse_reports()[0]));
+    assert!(!is_stored(&dpi, &mouse_reports()[1]));
 }
 
 #[test]

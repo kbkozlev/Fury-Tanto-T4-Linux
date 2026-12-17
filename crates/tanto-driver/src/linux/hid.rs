@@ -3,7 +3,8 @@ use crate::protocol::{
     Updates, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, decode_write_receipt,
 };
 use crate::readback::{
-    ACCESS_LENGTH, ACCESS_REPORT, MouseSettings, access_granted, access_request, is_settings_report,
+    ACCESS_LENGTH, ACCESS_REPORT, MouseSettings, access_granted, access_request,
+    is_settings_report, is_stored,
 };
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
@@ -410,8 +411,20 @@ impl ApplyError {
     }
 }
 
+/// How it is known that the mouse took the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Confirmation {
+    /// The mouse confirmed that it received them.
+    Receipt,
+    /// They were also read back from the mouse. This leaves out the steps of macros.
+    ReadBack,
+}
+
 /// Apply a validated profile in order.
-pub(super) fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
+pub(super) fn apply(
+    device: &UsbDevice,
+    prepared: &PreparedProfile,
+) -> Result<Confirmation, ApplyError> {
     with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
 }
 
@@ -430,8 +443,12 @@ fn with_profile_reports<T>(
 pub(super) const REPORT_INTERVAL: Duration = Duration::from_millis(500);
 pub(super) const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Send settings blocks in order, waiting for the device receipt after each.
-pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
+/// Send settings blocks in order. Each one must be confirmed by the mouse and, where
+/// that is possible, be the same when it is read back.
+pub(super) fn apply_reports(
+    device: &UsbDevice,
+    reports: &[Report],
+) -> Result<Confirmation, ApplyError> {
     let before_write = ApplyError::before_write;
     let target = device.configuration_target().map_err(before_write)?;
     if reports.iter().any(|report| {
@@ -448,6 +465,11 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let file = target.open(device.mode, true).map_err(before_write)?;
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|(_, error)| before_write(error.into()))?;
+    let mut confirmation = if target.readable {
+        Confirmation::ReadBack
+    } else {
+        Confirmation::Receipt
+    };
     send_reports(reports, |report| {
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
             send_macro(&mut file, &parts)?;
@@ -459,8 +481,28 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
         }
         // Keep the lock through the pause, including for a one-block live write.
         std::thread::sleep(REPORT_INTERVAL);
+        if target.readable && !matches!(report, Report::Macro(_)) {
+            let id = report.bytes()[0];
+            let read = read_report(id, report.bytes().len(), &mut |transfer| {
+                make_transfer(&file, transfer)
+            });
+            confirmation = confirmation.min(check_stored(report, read)?);
+        }
         Ok(())
-    })
+    })?;
+    Ok(confirmation)
+}
+
+/// A mouse that stores other settings is sent the report again. One that confirmed
+/// the report but cannot be read has most likely taken it.
+fn check_stored(report: &Report, read: io::Result<Vec<u8>>) -> Result<Confirmation, ReportFailure> {
+    match read {
+        Ok(read) if is_stored(report, &read) => Ok(Confirmation::ReadBack),
+        Ok(_) => Err(ReportFailure::Receipt(io::Error::other(
+            "it has other settings than the ones sent",
+        ))),
+        Err(_) => Ok(Confirmation::Receipt),
+    }
 }
 
 const MACRO_PART_INTERVAL: Duration = Duration::from_millis(200);
@@ -522,14 +564,20 @@ pub(super) fn read_settings(device: &UsbDevice) -> Result<MouseSettings, String>
 fn read_reports(device: &UsbDevice) -> io::Result<Vec<Vec<u8>>> {
     let file = device.configuration_target()?.open(device.mode, true)?;
     let file = Flock::lock(file, FlockArg::LockExclusiveNonblock).map_err(|(_, error)| error)?;
-    read_each(&WIRED_FEATURE_LENGTHS, |transfer| match transfer {
-        Transfer::Send(bytes) => set_feature(&file, bytes).map(|()| Vec::new()),
-        Transfer::Get(id, length) => get_feature(&file, id, length),
+    read_each(&WIRED_FEATURE_LENGTHS, |transfer| {
+        make_transfer(&file, transfer)
+    })
+}
+
+fn make_transfer(file: &File, transfer: Transfer) -> io::Result<Vec<u8>> {
+    match transfer {
+        Transfer::Send(bytes) => set_feature(file, bytes).map(|()| Vec::new()),
+        Transfer::Get(id, length) => get_feature(file, id, length),
         Transfer::Wait => {
             std::thread::sleep(ACCESS_INTERVAL);
             Ok(Vec::new())
         }
-    })
+    }
 }
 
 enum Transfer<'a> {
@@ -996,6 +1044,33 @@ mod tests {
             receiver.transfer(transfer)
         });
         assert_eq!(late.unwrap(), expected);
+    }
+
+    #[test]
+    fn sends_settings_again_that_were_not_stored() {
+        let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+        let polling = prepared.reports()[2];
+        let mut other = polling.bytes().to_vec();
+        (other[3], other[4]) = (2, !2);
+        let mut replies = vec![other.clone(), other.clone(), polling.bytes().to_vec()];
+        replies.reverse();
+        let mut sent = 0;
+        send_reports(&[polling], |report| {
+            sent += 1;
+            check_stored(report, Ok(replies.pop().unwrap())).map(drop)
+        })
+        .unwrap();
+        assert_eq!(sent, 3);
+
+        let error = send_reports(&[polling], |report| {
+            check_stored(report, Ok(other.clone())).map(drop)
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("other settings"), "{error}");
+        assert!(!error.silent);
+
+        let unreadable = check_stored(&polling, Err(io::ErrorKind::TimedOut.into()));
+        assert_eq!(unreadable.unwrap(), Confirmation::Receipt);
     }
 
     #[test]

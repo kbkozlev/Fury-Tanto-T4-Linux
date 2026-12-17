@@ -103,7 +103,7 @@ impl Target {
             )),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
-                device.apply_reports(reports).map_err(|error| WriteError {
+                let confirmation = device.apply_reports(reports).map_err(|error| WriteError {
                     message: if error.silent {
                         format!("{error} The settings are sent when it is back.")
                     } else {
@@ -111,9 +111,18 @@ impl Target {
                     },
                     silent: error.silent,
                 })?;
-                Ok(format!(
-                    "Device acknowledged: {name}. Stored settings were not read back."
-                ))
+                let macros = reports
+                    .iter()
+                    .any(|report| matches!(report, Report::Macro(_)));
+                Ok(match confirmation {
+                    linux::Confirmation::ReadBack if macros => {
+                        format!("Saved to the mouse: {name}. The steps of macros can’t be checked.")
+                    }
+                    linux::Confirmation::ReadBack => {
+                        format!("Saved to the mouse and checked: {name}.")
+                    }
+                    linux::Confirmation::Receipt => format!("The mouse confirmed: {name}."),
+                })
             }
         }
     }

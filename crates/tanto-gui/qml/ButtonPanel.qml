@@ -19,6 +19,9 @@ ScrollView {
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    // The style hides the bar until something scrolls, so nothing would show that
+    // there is more below.
+    ScrollBar.vertical.policy: contentHeight > height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
 
     // Scrolls to the button's row and opens its menu.
     function edit(controlIndex) {

@@ -125,6 +125,20 @@ pub fn is_settings_report(report: &[u8], id: u8) -> bool {
     checksum == sum.to_be_bytes()
 }
 
+/// Whether the mouse stores what was sent. The stage in use does not count: the DPI
+/// button can change it at any time.
+pub fn is_stored(sent: &Report, read: &[u8]) -> bool {
+    let bytes = sent.bytes();
+    if !is_settings_report(read, bytes[0]) {
+        return false;
+    }
+    if matches!(sent, Report::Dpi(_)) {
+        bytes[2..24] == read[2..24] && bytes[25..50] == read[25..50]
+    } else {
+        bytes[2..] == read[2..]
+    }
+}
+
 fn decode_dpi(report: &[u8], profile: &mut Profile) -> Result<(), String> {
     // The high half of both bytes can hold settings that this mouse ignores.
     profile.advanced.angle_snapping = Some(report[3] & 0x0f != 0);

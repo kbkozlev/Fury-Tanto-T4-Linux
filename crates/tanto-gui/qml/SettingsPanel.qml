@@ -7,9 +7,28 @@ ScrollView {
     id: panel
     required property var app
     required property var controller
+    objectName: "settingsPanel"
     clip: true
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    // The style hides the bar until something scrolls, so nothing would show that
+    // there is more below.
+    ScrollBar.vertical.policy: contentHeight > height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+
+    // A section that was just opened, until its content has a size.
+    property Item openedSection: null
+    onContentHeightChanged: Qt.callLater(panel.showOpenedSection)
+
+    function showOpenedSection() {
+        if (!openedSection)
+            return
+        const view = contentItem
+        const top = openedSection.mapToItem(view.contentItem, 0, 0).y
+        const bottom = top + openedSection.height
+        if (bottom > view.contentY + view.height)
+            view.contentY = Math.min(top, bottom - view.height)
+        openedSection = null
+    }
 
     ColumnLayout {
         width: panel.availableWidth
@@ -23,7 +42,7 @@ ScrollView {
             canWrite: app.canWrite
             onStageApplied: number => app.applyStage(number)
             watchingDpi: controller.watchingDpi
-            sliderHeight: Math.max(92, Math.min(224, panel.height - 430))
+            sliderHeight: Math.max(92, Math.min(224, panel.height - 436))
             onSliderActivityChanged: active => app.sliderActivityChanged(active)
             onValueEdited: (index, dpi) => app.editDpi(index, dpi, dpi !== null)
             onStageToggled: (index, enabled) => {
@@ -76,6 +95,7 @@ ScrollView {
             title: "Power management"
             collapsible: true
             expanded: false
+            onExpandedChanged: panel.openedSection = expanded ? this : null
 
             NumericSetting {
                 label: "Sleep (seconds)"
@@ -103,6 +123,7 @@ ScrollView {
             title: "Sensor & debounce"
             collapsible: true
             expanded: false
+            onExpandedChanged: panel.openedSection = expanded ? this : null
 
             NumericSetting {
                 label: "Debounce (ms)"
@@ -146,6 +167,7 @@ ScrollView {
             collapsible: true
             expanded: false
             objectName: "pointerPanel"
+            onExpandedChanged: panel.openedSection = expanded ? this : null
 
             Label {
                 Layout.fillWidth: true

@@ -124,7 +124,9 @@ usages, named after the US keyboard layout:
   device receipt and pause 500 ms between blocks. The receiver
   sometimes loses a report or its receipt, so a report without one is sent up to
   five times. After that, or when a transfer fails, the queue stops until you
-  retry. A receipt is not a settings readback.
+  retry. Over the cable and the receiver, each block is also read back from the mouse
+  and compared. If it differs, it is sent again. Over Bluetooth, and for the steps of
+  macros, the app relies on the receipt alone.
 - A mouse that has not been used for the sleep time and the hibernation time
   together turns its radio off. Over the receiver the app then says that the mouse
   is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
