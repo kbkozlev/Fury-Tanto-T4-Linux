@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build the package repository with a throwaway key, install an old version from
-# it with dnf and apt, publish the new version and upgrade. Needs Podman.
+# Build the package repository with a throwaway key, find the app in the data for
+# software centers, install an old version with dnf and apt, publish the new version
+# and upgrade. Needs Podman.
 #
 #   tests/packaging/repository.sh OLD_PACKAGES_DIR NEW_PACKAGES_DIR
 #
@@ -35,7 +36,8 @@ server() {
     podman exec --env DEBIAN_FRONTEND=noninteractive --env GNUPGHOME=/root/key "$pod-server" sh -euc "$1"
 }
 server "apt-get update -qq
-    apt-get -yqq install --no-install-recommends apt-utils createrepo-c gnupg python3-minimal python3 rpm
+    apt-get -yqq install --no-install-recommends appstream-compose \
+        apt-utils ca-certificates createrepo-c gnupg librsvg2-common python3-minimal python3 rpm
     mkdir -m 700 /root/key
     gpg --batch --passphrase '' --quick-generate-key 'Repository test' rsa3072 sign never"
 podman exec --detach "$pod-server" python3 -m http.server --directory /work/www 8000
@@ -58,17 +60,30 @@ run --detach --name "$pod-fedora" "registry.fedoraproject.org/fedora:$fedora" sl
 run --detach --name "$pod-debian" docker.io/library/debian:13 sleep infinity > /dev/null
 
 publish "$old"
-client "Install from the repository" "
-    dnf -y install 'dnf-command(config-manager)'
+# Software centers read this data. The app is not installed yet.
+# On Fedora they use PackageKit, which asks for the appstream data by itself. dnf
+# does so only with this option.
+found="test ! -e /usr/share/metainfo/io.github.kbkozlev.FuryTantoT4.metainfo.xml
+    appstreamcli search tanto | tee /tmp/found
+    grep -q 'Package: fury-tanto-t4' /tmp/found
+    ls -R /var/cache/swcatalog /var/lib/swcatalog 2>/dev/null || :"
+client "Find the app before it is installed" "
+    dnf -y install 'dnf-command(config-manager)' appstream libdnf5-plugin-appstream
     dnf config-manager addrepo --from-repofile=http://localhost:8000/fury-tanto-t4.repo
+    dnf -y --refresh --setopt=optional_metadata_types=appstream makecache
+    $found
+" "
+    apt-get update -qq
+    apt-get -yqq install --no-install-recommends appstream apt-config-icons ca-certificates wget
+    wget -qO /etc/apt/sources.list.d/fury-tanto-t4.sources http://localhost:8000/fury-tanto-t4.sources
+    apt-get update
+    $found
+"
+client "Install from the repository" "
     dnf -y install fury-tanto-t4
     tantoctl --version
     test \"\$(tantoctl --version)\" != 'tantoctl $new_version'
 " "
-    apt-get update -qq
-    apt-get -yqq install --no-install-recommends ca-certificates wget
-    wget -qO /etc/apt/sources.list.d/fury-tanto-t4.sources http://localhost:8000/fury-tanto-t4.sources
-    apt-get update
     apt-get -y install --no-install-recommends fury-tanto-t4
     tantoctl --version
     test \"\$(tantoctl --version)\" != 'tantoctl $new_version'
