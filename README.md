@@ -73,6 +73,7 @@ the app with sudo. The packages also install `tantoctl`.
 ## More
 
 - [User guide](docs/user-guide.md)
+- [Command line](docs/tantoctl.md): every `tantoctl` command, scripts and the profile format
 - [Contributing](CONTRIBUTING.md), including how to build from source
 - [Mouse protocol](docs/protocol.md)
 - [Releasing](docs/releasing.md)

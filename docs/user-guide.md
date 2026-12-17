@@ -191,41 +191,10 @@ usages, named after the US keyboard layout:
 
 ## Command line
 
-For scripting, run `tantoctl --help` or use dry-run commands without hardware:
-
-```sh
-tantoctl profile main main.json
-tantoctl profile preview main.json
-tantoctl profile import windows.pro imported.json
-tantoctl profile export main.json windows.pro
-tantoctl polling 500 --dry-run
-tantoctl dpi-stage 3 main.json --dry-run
-```
-
-Use the configuration node printed by `tantoctl info` for an explicit hardware
-operation. The profile preview shows the complete four-report layout; a
-limited receiver uses the subset described above:
-
-```sh
-tantoctl watch-dpi --device /dev/hidrawN 30
-tantoctl profile read mouse.json --device /dev/hidrawN
-tantoctl polling 500 --device /dev/hidrawN --apply
-tantoctl profile apply main.json --device /dev/hidrawN --apply
-tantoctl dpi-stage 3 main.json --device /dev/hidrawN --apply
-```
-
-The last command switches the mouse to a DPI stage. The mouse takes a stage only
-together with all DPI settings, so give the profile that is on the mouse.
-
-For a mouse connected over Bluetooth, use `--device bluetooth` instead of a node.
-
-The DPI watcher listens for a stage number, not a stored DPI value. The event
-format was confirmed on wired USB; the receiver listener recognizes the same
-format if the receiver emits it. If you built from source and cannot open a
-configuration node, install the
-[udev rule](../packaging/71-tanto-t4.rules) under `/etc/udev/rules.d/`, reload
-udev's rules, and reconnect the mouse or receiver. The rule grants the active
-seat access only to interface `02` of USB devices `1d57:3005` and `1d57:3006`.
+`tantoctl` does the same from a terminal or a script: it lists the mice, reads the
+settings of the mouse, applies profiles, sets the polling rate and switches the DPI stage.
+The [tantoctl guide](tantoctl.md) explains every command, with examples and the format of
+profile files. `man tantoctl` is a short version of it.
 
 ## What has been tested on a mouse
 
