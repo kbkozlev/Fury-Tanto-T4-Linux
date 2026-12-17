@@ -47,6 +47,10 @@ ApplicationWindow {
         name: capitalised(entry.name)
     })))
     property bool dirty: false
+    // The profile as it was loaded or saved last.
+    property string savedState: JSON.stringify(mainPreset)
+    readonly property bool canEdit: !editor.busy || editor.liveWriting || reading
+    readonly property bool canStep: canEdit && activeSliders === 0 && !macroChanged
     property string discardAction: ""
     property string discardProfileUrl: ""
     property int macroIndex: -1
@@ -168,7 +172,9 @@ ApplicationWindow {
                 dirty: dirty,
                 mouseStage: mouseStage,
                 editedStage: editedStage,
-                queue: liveQueue
+                queue: liveQueue,
+                undoSteps: history.undoSteps,
+                redoSteps: history.redoSteps
             }
     }
 
@@ -188,6 +194,8 @@ ApplicationWindow {
             mouseStage = before.mouseStage
             editedStage = before.editedStage
             liveQueue = before.queue
+            history.undoSteps = before.undoSteps
+            history.redoSteps = before.redoSteps
         }
         livePaused = liveQueue.length > 0
     }
@@ -258,6 +266,10 @@ ApplicationWindow {
     }
 
     function sliderActivityChanged(active) {
+        if (active)
+            history.beginGroup()
+        else
+            history.endGroup(serialise())
         activeSliders = Math.max(0, activeSliders + (active ? 1 : -1))
         if (activeSliders === 0 && liveQueue.length)
             liveApplyTimer.restart()
@@ -321,10 +333,69 @@ ApplicationWindow {
             return
         if (report)
             rememberBeforeChange()
+        history.record(before)
         profile = updated
         dirty = true
         if (report)
             queueReport(report)
+    }
+
+    function undo() {
+        if (canStep && history.undoSteps.length > 0)
+            showState(history.undoSteps, () => history.undo(serialise()))
+    }
+
+    function redo() {
+        if (canStep && history.redoSteps.length > 0)
+            showState(history.redoSteps, () => history.redo(serialise()))
+    }
+
+    function showState(steps, takeStep) {
+        const state = steps[steps.length - 1]
+        const previous = profile
+        const reports = changedReports(previous, JSON.parse(state))
+        if (reports.length > 0)
+            rememberBeforeChange()
+        takeStep()
+        profile = JSON.parse(state)
+        dirty = state !== savedState
+        selectMacro(Math.min(macroIndex, profile.macros.length - 1))
+        const stage = profile.stages.findIndex((stage, index) => differs(stage, previous.stages[index]))
+        if (stage >= 0)
+            editedStage = stage + 1
+        reports.forEach(queueReport)
+    }
+
+    function differs(one, other) {
+        return JSON.stringify(one) !== JSON.stringify(other)
+    }
+
+    // The settings blocks that differ between two profiles.
+    function changedReports(one, other) {
+        const changed = read => differs(read(one), read(other))
+        const reports = []
+        if (changed(data => [data.stages, data.active_stage])
+                || selectedDevice?.limited_write !== true
+                && changed(data => [data.advanced.ripple_control, data.advanced.angle_snapping]))
+            reports.push(0x04)
+        if (changed(data => [data.advanced.sleep_seconds, data.advanced.hibernation_minutes, data.advanced.debounce_ms]))
+            reports.push(0x05)
+        if (canSetPolling && changed(data => data.polling_hz))
+            reports.push(0x06)
+        // A button set to Macro is sent once its macro is chosen.
+        const waiting = buttonOrder.some(index => (index < 4 ? other.other_actions[index]
+            : index === 4 ? other.forward_action : other.back_action) === 17 && !other.macro_bindings[index])
+        if (!waiting && changed(data => [data.other_actions, data.forward_action, data.back_action, data.shortcuts,
+                    data.temporary_dpi, data.macro_repeats, data.macro_bindings,
+                    data.macros.filter(entry => data.macro_bindings.includes(entry.name))]))
+            reports.push(0x08)
+        return reports
+    }
+
+    function chooseSaveFile() {
+        // Take over a value that is still being typed.
+        contentItem.forceActiveFocus()
+        editor.chooseFile("save")
     }
 
     function queueReport(report) {
@@ -338,9 +409,16 @@ ApplicationWindow {
     function loadLocal(data, name, changed) {
         if (data.length === 0)
             return false
+        const before = serialise()
         profile = JSON.parse(data)
         profileName = name
         dirty = changed
+        if (changed) {
+            history.record(before)
+        } else {
+            history.clear()
+            savedState = serialise()
+        }
         selectMacro(Math.min(macroIndex, profile.macros.length - 1))
         return true
     }
@@ -595,6 +673,7 @@ ApplicationWindow {
                 if (saved.toString().length > 0) {
                     window.profileName = window.displayProfileName(saved)
                     window.profileUrl = profileKey(saved)
+                    window.savedState = window.serialise()
                     window.dirty = false
                 }
             } else if (kind === "macro") {
@@ -610,6 +689,30 @@ ApplicationWindow {
             if (window.profileUrl === profileKey(file))
                 window.openMain()
         }
+    }
+
+    EditHistory {
+        id: history
+        objectName: "editHistory"
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Z"
+        onActivated: window.undo()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Z"
+        onActivated: window.redo()
+    }
+    Shortcut {
+        sequence: "Ctrl+S"
+        enabled: saveProfileButton.enabled
+        onActivated: window.chooseSaveFile()
+    }
+    Shortcut {
+        sequence: "Ctrl+O"
+        enabled: !editor.busy
+        onActivated: window.requestDiscard("open")
     }
 
     Timer {
@@ -650,6 +753,26 @@ ApplicationWindow {
                 Accessible.role: Accessible.Heading
             }
 
+            Row {
+                spacing: 2
+
+                StepButton {
+                    objectName: "undoButton"
+                    help: "Undo"
+                    keys: "Ctrl+Z"
+                    icon.source: "../assets/undo.svg"
+                    enabled: window.canStep && history.undoSteps.length > 0
+                    onClicked: window.undo()
+                }
+                StepButton {
+                    objectName: "redoButton"
+                    help: "Redo"
+                    keys: "Ctrl+Shift+Z"
+                    icon.source: "../assets/redo.svg"
+                    enabled: window.canStep && history.redoSteps.length > 0
+                    onClicked: window.redo()
+                }
+            }
             ProfilePicker {
                 app: window
                 controller: editor
@@ -660,14 +783,15 @@ ApplicationWindow {
                 }
             }
             WorkbenchButton {
+                id: saveProfileButton
                 objectName: "saveProfileButton"
                 text: "Save profile…"
                 highlighted: window.dirty
                 enabled: !editor.busy && !window.macroChanged
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Save these settings to a file."
-                onClicked: editor.chooseFile("save")
+                ToolTip.text: "Save these settings to a file (Ctrl+S)."
+                onClicked: window.chooseSaveFile()
             }
 
             Rectangle {
@@ -753,7 +877,7 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
-        enabled: !editor.busy || editor.liveWriting || window.reading
+        enabled: window.canEdit
         spacing: 0
 
         ButtonPanel {
@@ -867,5 +991,26 @@ ApplicationWindow {
         id: macroManager
         app: window
         controller: editor
+    }
+
+    component StepButton: WorkbenchButton {
+        id: stepButton
+        required property string help
+        required property string keys
+        width: 36
+        flat: true
+        Accessible.name: help
+        ToolTip.visible: hovered
+        ToolTip.delay: 450
+        ToolTip.text: help + " (" + keys + ")"
+
+        contentItem: Item {
+            Image {
+                anchors.centerIn: parent
+                source: stepButton.icon.source
+                sourceSize: Qt.size(20, 20)
+                opacity: stepButton.enabled ? 1 : 0.4
+            }
+        }
     }
 }

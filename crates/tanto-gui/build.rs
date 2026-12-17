@@ -13,6 +13,7 @@ fn main() {
                 "qml/ActionSetting.qml",
                 "qml/ButtonPanel.qml",
                 "qml/DpiPanel.qml",
+                "qml/EditHistory.qml",
                 "qml/MacroManager.qml",
                 "qml/MacroRecorder.qml",
                 "qml/MacroSetting.qml",
@@ -37,9 +38,11 @@ fn main() {
     .qrc_resources([
         "assets/io.github.kbkozlev.FuryTantoT4.svg",
         "assets/info.svg",
+        "assets/redo.svg",
         "assets/rename.svg",
         "assets/tanto-t4-top.svg",
         "assets/trash.svg",
+        "assets/undo.svg",
     ])
     .files(["src/controller.rs", "src/main.rs"]);
     // SAFETY: Only add the directory for our own header; keep compiler and ABI settings intact.
