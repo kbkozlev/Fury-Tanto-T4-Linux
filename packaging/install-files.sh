@@ -16,6 +16,8 @@ install -Dm0755 "$binaries/tantoctl" "$stage/usr/bin/tantoctl"
 install -Dm0644 "$source_dir/docs/tantoctl.1" "$stage/usr/share/man/man1/tantoctl.1"
 install -Dm0644 "$source_dir/crates/tanto-gui/desktop/$app_id.desktop" \
     "$stage/usr/share/applications/$app_id.desktop"
+install -Dm0644 "$source_dir/crates/tanto-gui/desktop/$app_id.metainfo.xml" \
+    "$stage/usr/share/metainfo/$app_id.metainfo.xml"
 install -Dm0644 "$source_dir/crates/tanto-gui/assets/$app_id.svg" \
     "$stage/usr/share/icons/hicolor/scalable/apps/$app_id.svg"
 install -Dm0644 "$source_dir/packaging/71-tanto-t4.rules" \

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Set the version in Cargo, the Fedora spec and the Debian changelog. The changes
-# for the package changelogs are read from standard input, one per line:
+# Set the version in Cargo, the Fedora spec, the Debian changelog and the page for
+# software centers. The changes are read from standard input, one per line:
 #
 #   packaging/set-version.sh 1.3.0 < changes.txt
 set -eu
@@ -41,5 +41,15 @@ sed -i -e "s/^\(Version:[[:space:]]*\).*/\1$version/" -e 's/^\(Release:[[:space:
     cat debian/changelog
 } > "$work/changelog"
 cat "$work/changelog" > debian/changelog
+
+{
+    printf '    <release version="%s" date="%s">\n' "$version" "$(date +%F)"
+    printf '      <url type="details">%s/releases/tag/v%s</url>\n' \
+        https://github.com/kbkozlev/Fury-Tanto-T4-Linux "$version"
+    printf '      <description>\n        <ul>\n'
+    sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s|.*|          <li>&</li>|' "$work/changes"
+    printf '        </ul>\n      </description>\n    </release>\n'
+} > "$work/release"
+sed -i "/^  <releases>/r $work/release" crates/tanto-gui/desktop/*.metainfo.xml
 
 packaging/check-version.sh

@@ -15,7 +15,7 @@ Dialog {
     objectName: "macroManager"
     anchors.centerIn: parent
     width: Math.min(app.width - 80, 720)
-    height: Math.min(app.height - 60, 620)
+    height: Math.min(app.height - 60, 650)
     title: "Macro manager"
     modal: true
     closePolicy: app.macroChanged ? Popup.NoAutoClose : Popup.CloseOnEscape
