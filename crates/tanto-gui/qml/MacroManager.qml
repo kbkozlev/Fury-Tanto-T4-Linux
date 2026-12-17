@@ -61,6 +61,8 @@ Dialog {
                 Accessible.name: "Select macro"
                 model: ["New macro"].concat(app.profile.macros.map(entry => entry.name))
                 currentIndex: app.macroIndex + 1
+                // Qt goes back to the first entry when the list changes.
+                onModelChanged: currentIndex = Qt.binding(() => app.macroIndex + 1)
                 onActivated: {
                     if (app.macroChanged) {
                         currentIndex = Qt.binding(() => app.macroIndex + 1)

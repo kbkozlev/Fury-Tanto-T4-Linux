@@ -33,6 +33,8 @@ RowLayout {
         Accessible.description: setting.help
         model: setting.choices
         currentIndex: setting.selection
+        // Qt goes back to the first choice when the list changes.
+        onModelChanged: currentIndex = Qt.binding(() => setting.selection)
         onActivated: index => setting.chosen(index)
     }
 }

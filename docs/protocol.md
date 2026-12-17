@@ -37,6 +37,11 @@ been asked for access, once for each read (**tested** with `0x04`, `0x05`, `0x06
 3. Read the report. It has the layout described below. Over the receiver, its second byte
    is 2 higher than in a write.
 
+A macro, `0x09`, is read the same way, with the length `83` and its number, slot + 1, as
+the fifth byte of the request (**tested**). The reply has all 131 bytes of the report. Its
+checksum has the low byte first, unlike in a write. A macro that was never stored has only
+`ff` bytes.
+
 The receiver keeps replies that nobody read, and returns them to a later request, also for
 another report (**tested**). If `0xa0` grants access before anything was requested, there
 is such a reply: read it and throw it away.
@@ -56,7 +61,7 @@ fourth byte is the set in use, followed by its inverse and by the number of sets
 be switched between. See [Sets of settings](#sets-of-settings).
 
 Without the first two steps every read times out after 5 seconds, over the cable and the
-receiver (**tested**). Reading macros, `0x09`, has not been tried. The sequence comes
+receiver (**tested**). The sequence comes
 from the [driver for the Attack Shark X11](https://github.com/HarukaYamamoto0/attack-shark-x11-driver/blob/247eda6153bd517e953f7505a133d43f923fe32f/docs/protocols/report-id-reading.md),
 a related mouse. Fury's Windows app never reads the settings.
 
@@ -169,8 +174,9 @@ receiver only.
 | 0–1 | `09 83` |
 | 2 | Slot + 1 |
 | 3 | Repeat mode: 0 a number of times, 1 until any mouse button is pressed, 2 while the button is held |
-| 4–6 | The same byte three times. Always 0, meaning unknown |
+| 4–6 | The color of a light on the X11. This mouse has no lights, so 0 |
 | 7 | Number of times, 1–255 |
+| 8–27 | Name, as UTF-8. Older versions of this driver left it empty |
 | 28 | Number of steps, at most 50 |
 | 29… | Two bytes for each step |
 | 129–130 | Checksum |

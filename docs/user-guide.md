@@ -125,8 +125,8 @@ usages, named after the US keyboard layout:
   sometimes loses a report or its receipt. The app then reads the block back, and
   sends it again if it is not stored, up to five times in all. After that, or when a transfer fails, the queue stops until you
   retry. Over the cable and the receiver, each block is also read back from the mouse
-  and compared. If it differs, it is sent again. Over Bluetooth, and for the steps of
-  macros, the app relies on the receipt alone.
+  and compared. If it differs, it is sent again. Over Bluetooth,
+  the app relies on the receipt alone.
 - A mouse that has not been used for the sleep time and the hibernation time
   together turns its radio off. Over the receiver the app then says that the mouse
   is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
@@ -136,9 +136,9 @@ usages, named after the US keyboard layout:
   otherwise they appear as **Mouse settings**. Nothing is sent to the mouse for this,
   and changes that you have not saved or sent yet are never replaced. The refresh
   button reads them again.
-- Reading does not work over Bluetooth, and it leaves out the steps of macros. If the
-  settings come from the mouse and a button plays a macro, choose the macro again
-  before you change a button.
+- Reading does not work over Bluetooth. Macros are read with their steps and the first
+  20 letters of their name. Macros saved to the mouse by version 1.5 or older have no
+  name there and are named after their button.
 
 ## Profiles
 
