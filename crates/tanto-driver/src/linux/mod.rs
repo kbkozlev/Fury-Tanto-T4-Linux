@@ -10,7 +10,7 @@ use std::io;
 use std::time::Duration;
 
 pub use bluez::{BluetoothDevice, discover_bluetooth};
-pub use hid::{ApplyError, NOT_ANSWERING, UsbDevice, UsbMode, discover_usb};
+pub use hid::{ApplyError, NO_ACCESS, NOT_ANSWERING, UsbDevice, UsbMode, discover_usb};
 use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, no_receipt, send_reports};
 pub use watch::watch_devices;
 

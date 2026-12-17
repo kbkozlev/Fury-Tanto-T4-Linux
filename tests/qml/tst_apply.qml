@@ -208,4 +208,27 @@ AppTest {
         verifyNothingSent()
         compare(app.mouseOutdated, true)
     }
+
+    function test_no_access_to_the_mouse() {
+        const hint = "No access to the mouse. Reconnect it."
+        const refused = Object.assign({}, editor.usb, {
+            id: null,
+            connection: null,
+            label: "Wired USB · port 1-2 · no access",
+            writable: false,
+            write_hint: hint
+        })
+        connectMouse(refused)
+        compare(control("deviceHint").visible, true)
+        compare(control("deviceHint").text, hint)
+        app.openMain()
+        compare(control("notice").message, "Not applied. " + hint)
+        verifyNothingSent()
+        // The app looks again when the mouse is reconnected.
+        connectMouse(editor.usb)
+        compare(control("deviceHint").visible, false)
+        compare(control("retryApply").visible, true)
+        click("retryApply")
+        compare(sentReports().length, 4)
+    }
 }

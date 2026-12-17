@@ -116,6 +116,9 @@ usages, named after the US keyboard layout:
   settings and shows a message with the result. Choose the current profile
   again to reapply it. No settings are written when the app starts, so the mouse
   keeps its settings until you edit something or choose a profile.
+- **No access to the mouse. Reconnect it.** appears when the mouse was already plugged in
+  while the app was installed. Unplug the cable or the receiver and plug it in again; the
+  message then goes away by itself.
 - If no writable mouse is connected or a transfer fails, the footer shows
   **Not applied**. Use **Apply now**, or make another edit, to send
   the waiting settings.

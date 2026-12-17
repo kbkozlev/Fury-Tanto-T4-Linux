@@ -42,7 +42,8 @@ Each line is one connection. Give it to the other commands with `--device`:
   script should look it up each time. See [Recipes](#recipes).
 - **Bluetooth:** always `--device bluetooth`. The mouse must be paired and connected.
 
-`discovery only` means that the mouse was found but cannot be configured. Reconnect it.
+`no access, reconnect it` means that this user may not open the mouse
+[yet](#no-access-to-the-mouse). `discovery only` means that the mouse was found but cannot be configured. Reconnect it.
 
 ## Commands
 
@@ -443,7 +444,7 @@ $ printf '%d\n' 0x1a
 | `Polling cannot be set on this connection.` | Use the cable or the receiver |
 | `Another program is using the mouse.` | Wait a moment, as the app may be sending settings |
 | `The mouse did not confirm it.` | Try again. Over the receiver, a transfer can get lost |
-| `Permission denied` | See below |
+| `No access to the mouse.` | See below |
 
 A message about a file starts with its name:
 
@@ -457,7 +458,7 @@ The polling rate must be 125, 250, 500 or 1000, not 300.
 If a transfer fails in the middle of `profile apply`, the blocks before it are saved and the
 message says so. Run the command again.
 
-### Permission denied
+### No access to the mouse
 
 The packages install a rule that gives access to the person who is logged in. Reconnect the
 mouse or the receiver after the installation. Do not use `sudo`.

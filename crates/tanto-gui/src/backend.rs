@@ -198,10 +198,16 @@ pub fn discover(demo: bool) -> Inventory {
                     if device.mode == linux::UsbMode::Receiver {
                         push_bluetooth(&mut result, active.take().unwrap_or_default());
                     }
-                    let writable = device.supports_configuration();
-                    let suffix = if writable { "" } else { " · discovery only" };
+                    let no_access = device.supports_configuration() && !device.has_access();
+                    let writable = device.supports_configuration() && !no_access;
+                    let suffix = match (writable, no_access) {
+                        (true, _) => "",
+                        (_, true) => " · no access",
+                        _ => " · discovery only",
+                    };
                     let label = format!("{} · port {}{suffix}", device.mode, device.port);
                     let write_hint = match device.mode {
+                        _ if no_access => Some(linux::NO_ACCESS),
                         linux::UsbMode::Receiver if device.supports_full_profile() => None,
                         linux::UsbMode::Receiver if writable => {
                             Some("Use the USB cable for power and sensor settings.")
