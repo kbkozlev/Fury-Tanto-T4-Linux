@@ -25,21 +25,38 @@ The Windows app was studied without running it, from the
 
 ### Reading the settings back
 
-The driver does not do this yet, see
-[#29](https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues/29).
-
-Over the receiver, the mouse returns a settings report only after it has been asked for
-access, once for each read (**tested** with `0x04`, `0x05`, `0x06` and `0x08`):
+Over the cable and the receiver, the mouse returns a settings report only after it has
+been asked for access, once for each read (**tested** with `0x04`, `0x05`, `0x06` and
+`0x08`):
 
 1. Write the Feature Report `a0 id length 00 01 00 00 00`, with the ID and length of a
    settings report from the table below. The length is the second byte of the report:
    `38`, `0f`, `09` or `3b`.
-2. Read Feature Report `0xa0` until its second byte is 1.
-3. Read the report. It has the layout described below, except that its second byte is 2
-   higher than in a write.
+2. Read Feature Report `0xa0` until its second byte is 1. Over the receiver this takes
+   about 0.2 seconds. Do not repeat the request meanwhile.
+3. Read the report. It has the layout described below. Over the receiver, its second byte
+   is 2 higher than in a write.
+
+The receiver keeps replies that nobody read, and returns them to a later request, also for
+another report (**tested**). If `0xa0` grants access before anything was requested, there
+is such a reply: read it and throw it away.
+
+The fifth byte of the request, here `01`, selects one of five sets of settings that the
+mouse stores, and the third byte of every settings report is the number of its set
+(**tested**, by reading all five). The driver and the Windows app use only set 1; the
+others had default values.
+
+Requests that overlap confuse the receiver: it then returns set 2, or data that is no
+report at all, for as long as it is asked. It recovers when it is left alone for 3
+seconds (**tested**). So wait for each reply, check the report ID, the set number and the
+checksum, and pause before asking again.
+
+Report `0x0c`, read the same way with the length `0a`, returned `0c 0c 01 01 fe 01`.
+According to the notes for the X11, the fourth byte is the set in use, followed by its
+inverse and by the number of sets that can be switched between.
 
 Without the first two steps every read times out after 5 seconds, over the cable and the
-receiver (**tested**). The whole sequence has not been tried over the cable. It comes
+receiver (**tested**). Reading macros, `0x09`, has not been tried. The sequence comes
 from the [driver for the Attack Shark X11](https://github.com/HarukaYamamoto0/attack-shark-x11-driver/blob/247eda6153bd517e953f7505a133d43f923fe32f/docs/protocols/report-id-reading.md),
 a related mouse. Fury's Windows app never reads the settings.
 
@@ -49,7 +66,10 @@ a related mouse. Fury's Windows app never reads the settings.
 
 Over Bluetooth, `0xfee1` is the only readable characteristic of the settings service. It
 holds ten bytes: a counter that goes up with every read, eight zeros and the counter
-again (**tested** with 303 reads). It contains no settings. `0xfee2` accepts commands,
+again (**tested** with 303 reads). It contains no settings. The Windows app for the
+Attack Shark R1, which has the same Bluetooth ID, asks for the settings by writing
+`a0 08 00 00 00 00 00 00` to `0xfee3`. This mouse accepts that, but sends no answer
+(**tested**). `0xfee2` accepts commands,
 but none are known. Do not guess them: a wrong one could change or damage something in
 the mouse.
 
@@ -67,7 +87,8 @@ the bytes from byte 3 up to the checksum, as a big-endian 16-bit number.
 | `0x08` | 59 | Button assignments |
 | `0x09` | 131 | One macro, sent in three parts |
 
-The encoder is in [protocol.rs](../crates/tanto-driver/src/protocol.rs) and the
+The encoder is in [protocol.rs](../crates/tanto-driver/src/protocol.rs), the decoder in
+[readback.rs](../crates/tanto-driver/src/readback.rs), and the
 tables of DPI and action codes are in
 [templates.rs](../crates/tanto-driver/src/templates.rs).
 

@@ -686,7 +686,7 @@ pub(crate) fn dpi_index(dpi: u16) -> Option<usize> {
     }
 }
 
-fn dpi_at(index: usize) -> u16 {
+pub(crate) fn dpi_at(index: usize) -> u16 {
     if index < 200 {
         (index as u16 + 1) * 50
     } else {

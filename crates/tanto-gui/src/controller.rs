@@ -12,6 +12,7 @@ use tanto_driver::profile::{
     WINDOWS_MACRO_NAME_LIMIT, export_windows_macro, export_windows_profile, import_windows_macro,
 };
 use tanto_driver::protocol::{Updates, check_macro, prepare_block};
+use tanto_driver::readback::MouseSettings;
 use tanto_driver::{ACTIONS, BUTTON_NAMES, LINUX_KEYS, MACRO_EXTRA_KEYS, SHORTCUT_KEYS};
 
 #[cxx_qt::bridge]
@@ -87,6 +88,14 @@ mod ffi {
             data: &QString,
             report_id: i32,
         ) -> bool;
+        /// Read the settings of the mouse. `current` is the profile shown now.
+        #[qinvokable]
+        fn read_mouse(self: Pin<&mut Editor>, device_index: i32, current: &QString) -> bool;
+        /// `found` is what the profile shown should be: see `find_profile`.
+        #[qsignal]
+        fn mouse_read(self: Pin<&mut Editor>, found: &QString);
+        #[qsignal]
+        fn read_failed(self: Pin<&mut Editor>);
         #[qsignal]
         fn write_failed(self: Pin<&mut Editor>, message: &QString, silent: bool);
         #[qsignal]
@@ -113,8 +122,51 @@ mod ffi {
 enum JobResult {
     Devices(Inventory),
     Write(Result<String, WriteError>),
+    Read(Result<Box<FoundProfile>, String>),
     File(Picker, Result<Option<Picked>, String>),
     Trash(PathBuf, Result<(), String>),
+}
+
+/// The profile that is on the mouse.
+struct FoundProfile {
+    source: ProfileSource,
+    profile: Profile,
+    stage: Option<u8>,
+    plays_macro: bool,
+}
+
+enum ProfileSource {
+    /// The one that was shown already.
+    Current,
+    Main,
+    File(PathBuf),
+    /// No known profile has these settings.
+    Mouse,
+}
+
+/// Find the profile with the settings of the mouse, which has no names itself.
+fn find_profile(settings: &MouseSettings, current: Profile, files: &[PathBuf]) -> FoundProfile {
+    let stage = settings.profile().active_stage;
+    let found = |source, profile| FoundProfile {
+        source,
+        profile,
+        stage,
+        plays_macro: settings.plays_macro(),
+    };
+    if settings.matches(&current) {
+        return found(ProfileSource::Current, current);
+    }
+    if settings.matches(&Profile::main()) {
+        return found(ProfileSource::Main, Profile::main());
+    }
+    let saved = files.iter().find_map(|path| {
+        let profile = Profile::load(path).ok()?;
+        settings.matches(&profile).then_some((path, profile))
+    });
+    match saved {
+        Some((path, profile)) => found(ProfileSource::File(path.clone()), profile),
+        None => found(ProfileSource::Mouse, settings.profile().clone()),
+    }
 }
 
 enum Picked {
@@ -525,6 +577,13 @@ impl ffi::Editor {
                     self.as_mut().write_failed(&message, silent);
                 }
             }
+            Ok(JobResult::Read(Ok(found))) => self.as_mut().show_mouse_settings(&found),
+            Ok(JobResult::Read(Err(error))) => {
+                self.as_mut().set_status(QString::from(&format!(
+                    "Could not read the settings of the mouse, so it may have others than shown here. {error}"
+                )));
+                self.as_mut().read_failed();
+            }
             Ok(JobResult::File(picker, Ok(Some(Picked::File(path))))) => {
                 self.as_mut().set_status(QString::default());
                 self.as_mut()
@@ -746,6 +805,53 @@ impl ffi::Editor {
         }
     }
 
+    fn read_mouse(mut self: Pin<&mut Self>, device_index: i32, current: &QString) -> bool {
+        if self.rust().busy {
+            return false;
+        }
+        let (Ok(target), Ok(current)) = (self.write_target(device_index), decode(current)) else {
+            return false;
+        };
+        let files = self.rust().library.entries();
+        self.as_mut()
+            .set_status(QString::from("Reading the settings of the mouse…"));
+        self.as_mut().start_job(move || {
+            let settings = target.read_settings();
+            JobResult::Read(
+                settings.map(|settings| Box::new(find_profile(&settings, current, &files))),
+            )
+        });
+        self.rust().busy
+    }
+
+    fn show_mouse_settings(mut self: Pin<&mut Self>, found: &FoundProfile) {
+        let (source, url) = match &found.source {
+            ProfileSource::Current => ("current", QUrl::default()),
+            ProfileSource::Main => ("main", QUrl::default()),
+            ProfileSource::File(path) => ("file", file_url(path)),
+            ProfileSource::Mouse => ("mouse", QUrl::default()),
+        };
+        let status = match (&found.source, found.plays_macro) {
+            (ProfileSource::Mouse, false) => {
+                "These settings are from the mouse. No saved profile has the same ones."
+            }
+            (ProfileSource::Mouse, true) => {
+                "These settings are from the mouse, except for the steps of its macro, which can’t be read. Choose the macro again before you change a button."
+            }
+            _ => "",
+        };
+        self.as_mut().set_status(QString::from(status));
+        self.as_mut()
+            .set_live_dpi_stage(found.stage.map_or(0, i32::from));
+        let profile = found.profile.to_json().unwrap_or_default();
+        let found = json!({
+            "source": source,
+            "url": url.to_string(),
+            "profile": serde_json::from_str::<serde_json::Value>(&profile).unwrap_or_default(),
+        });
+        self.mouse_read(&QString::from(&found.to_string()));
+    }
+
     fn import_macro(self: Pin<&mut Self>, url: &QUrl, data: &QString) -> QString {
         let result = decode(data).and_then(|mut profile| {
             let entry = import_windows_macro(&local_path(url)?)?;
@@ -952,6 +1058,42 @@ mod tests {
         listed.sort_unstable();
         let actions: Vec<u8> = ACTIONS.iter().map(|action| action.0).collect();
         assert_eq!(listed, actions);
+    }
+
+    #[test]
+    fn finds_the_profile_that_is_on_the_mouse() {
+        let scratch = std::env::temp_dir().join(format!("tanto-find-{}", std::process::id()));
+        std::fs::create_dir_all(&scratch).unwrap();
+        let saved = scratch.join("Work.json");
+        let mut work = Profile::main();
+        work.polling_hz = Some(500);
+        work.save(&saved).unwrap();
+        let files = [scratch.join("missing.json"), saved.clone()];
+        let on_mouse = |profile: &Profile| {
+            let prepared = tanto_driver::protocol::PreparedProfile::new(profile).unwrap();
+            let reports = prepared.reports().iter();
+            let reports: Vec<_> = reports.map(|report| report.bytes().to_vec()).collect();
+            MouseSettings::decode(&reports).unwrap()
+        };
+
+        let mut other = Profile::main();
+        other.polling_hz = Some(125);
+        other.active_stage = Some(4);
+        let find = |mouse: &Profile, shown: &Profile| {
+            find_profile(&on_mouse(mouse), shown.clone(), &files)
+        };
+        assert!(matches!(find(&work, &work).source, ProfileSource::Current));
+        assert!(matches!(
+            find(&Profile::main(), &work).source,
+            ProfileSource::Main
+        ));
+        let found = find(&work, &other);
+        assert!(matches!(found.source, ProfileSource::File(path) if path == saved));
+        assert_eq!(found.profile, work);
+        let found = find(&other, &work);
+        assert!(matches!(found.source, ProfileSource::Mouse));
+        assert_eq!((found.profile, found.stage), (other, Some(4)));
+        std::fs::remove_dir_all(scratch).unwrap();
     }
 
     #[test]

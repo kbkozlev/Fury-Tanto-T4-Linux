@@ -19,6 +19,8 @@ QtObject {
     signal devicesRefreshed
     signal writeFailed(string message, bool silent)
     signal mouseHeard
+    signal mouseRead(string found)
+    signal readFailed
     signal filePicked(string kind, url file)
     signal profileRemoved(url file)
 
@@ -29,6 +31,11 @@ QtObject {
     property bool failNextWrite: false
     // A hibernating mouse sends nothing and takes no settings.
     property bool mouseAsleep: false
+    // What is on a mouse that can be read: see find_profile in the controller.
+    property var onMouse: ({
+            source: "current"
+        })
+    property int reads: 0
 
     // Recorded calls.
     property var writes: []
@@ -45,6 +52,7 @@ QtObject {
             writable: true,
             polling_write: true,
             limited_write: false,
+            readable: false,
             battery_percent: null,
             write_hint: null
         })
@@ -71,6 +79,30 @@ QtObject {
             editor.busy = false
             editor.liveWriting = false
         }
+    }
+
+    readonly property var readableUsb: Object.assign({}, usb, {
+        id: "readable",
+        readable: true
+    })
+    property Timer readTimer: Timer {
+        interval: 20
+        onTriggered: {
+            if (editor.mouseAsleep)
+                editor.readFailed()
+            else
+                editor.mouseRead(JSON.stringify(editor.onMouse))
+            editor.busy = false
+        }
+    }
+
+    function readMouse(index, current) {
+        if (busy)
+            return false
+        ++reads
+        busy = true
+        readTimer.restart()
+        return true
     }
 
     function mainProfile() {

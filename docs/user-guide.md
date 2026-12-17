@@ -114,7 +114,7 @@ usages, named after the US keyboard layout:
   single write, and typed values are applied when the field is committed.
 - Loading a profile, including the built-in **Main**, applies all of its
   settings and shows a message with the result. Choose the current profile
-  again to reapply it. Nothing is written when the app starts, so the mouse
+  again to reapply it. No settings are written when the app starts, so the mouse
   keeps its settings until you edit something or choose a profile.
 - If no writable mouse is connected or a transfer fails, the footer shows
   **Not applied to mouse**. Use **Apply now**, or make another edit, to send
@@ -124,12 +124,21 @@ usages, named after the US keyboard layout:
   device receipt and pause 500 ms between blocks. The receiver
   sometimes loses a report or its receipt, so a report without one is sent up to
   five times. After that, or when a transfer fails, the queue stops until you
-  retry. A receipt is not a settings readback.
+  retry. Over the cable and the receiver, each block is also read back from the mouse
+  and compared. If it differs, it is sent again. Over Bluetooth, and for the steps of
+  macros, the app relies on the receipt alone.
 - A mouse that has not been used for the sleep time and the hibernation time
   together turns its radio off. Over the receiver the app then says that the mouse
   is not answering. Over Bluetooth the mouse disconnects. Move it to wake it, and
   the app sends the waiting settings by itself. Over the cable it stays awake.
-- The app cannot read the settings stored in the mouse.
+- Over the cable and the receiver, the app reads the settings stored in the mouse when
+  it connects and shows them. If they match Main or a saved profile, it shows that one;
+  otherwise they appear as **Mouse settings**. Nothing is sent to the mouse for this,
+  and changes that you have not saved or sent yet are never replaced. The refresh
+  button reads them again.
+- Reading does not work over Bluetooth, and it leaves out the steps of macros. If the
+  settings come from the mouse and a button plays a macro, choose the macro again
+  before you change a button.
 
 ## Profiles
 
@@ -175,8 +184,7 @@ usages, named after the US keyboard layout:
   selected mouse on every connection. The mouse reports them every few seconds.
 - Pointer speed, acceleration and scrolling are set in your desktop, not in the mouse.
   **Open mouse settings…** under **Pointer** opens that page on KDE Plasma and GNOME.
-- Fury's specification says that the lift-off distance cannot be adjusted, so
-  the app has no setting for it. A value from an imported profile stays in the file but is never sent, and `tantoctl` prints a warning.
+- The mouse ignores a different lift-off distance, so the app has no setting for it. A value from an imported profile stays in the file but is never sent, and `tantoctl` prints a warning.
 
 ## Command line
 
@@ -197,6 +205,7 @@ limited receiver uses the subset described above:
 
 ```sh
 tantoctl watch-dpi --device /dev/hidrawN 30
+tantoctl profile read mouse.json --device /dev/hidrawN
 tantoctl polling 500 --device /dev/hidrawN --apply
 tantoctl profile apply main.json --device /dev/hidrawN --apply
 tantoctl dpi-stage 3 main.json --device /dev/hidrawN --apply

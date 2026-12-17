@@ -62,6 +62,11 @@ ApplicationWindow {
     // The device selected now, and the one whose mouse was last heard in normal use.
     property string selectedId: ""
     property string heardId: ""
+    // The connection whose settings were read, or are not needed any more, and how
+    // often reading them failed.
+    property string readId: ""
+    property int readFailures: 0
+    property bool reading: false
     property int inFlightReport: 0
     property bool applying: false
     property var rejectedBlocks: []
@@ -97,6 +102,8 @@ ApplicationWindow {
         if (id === selectedId)
             return
         selectedId = id
+        readId = ""
+        readFailures = 0
         waitingForMouse = false
         // A mouse that hibernates disconnects from Bluetooth. When the same one is
         // back, send what was changed in the meantime.
@@ -161,6 +168,7 @@ ApplicationWindow {
     }
 
     function mouseHeard() {
+        readMouse()
         if (waitingForMouse)
             resumeLiveQueue()
         else if (!livePaused)
@@ -191,6 +199,7 @@ ApplicationWindow {
         rejectedBlocks = []
         applyingProfile = profileName
         editedStage = 0
+        readId = selectedId
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
@@ -207,6 +216,43 @@ ApplicationWindow {
 
     function watchSelectedDevice() {
         editor.watchDevice(devicePicker.currentIndex)
+        readMouse()
+    }
+
+    // Show what is on a newly connected mouse. Anything the user changed or applied
+    // before that comes first.
+    function readMouse() {
+        if (!selectedDevice?.readable || selectedId === readId || editor.busy)
+            return
+        if (dirty || macroChanged || liveQueue.length > 0)
+            readId = selectedId
+        else if (editor.readMouse(devicePicker.currentIndex, serialise())) {
+            readId = selectedId
+            reading = true
+        }
+    }
+
+    function showMouseSettings(found) {
+        // The user did not wait for the answer.
+        if (dirty || macroChanged || liveQueue.length > 0)
+            return
+        if (found.source === "main") {
+            loadLocal(JSON.stringify(mainPreset), "Main", false)
+            profileUrl = ""
+        } else if (found.source === "file") {
+            loadLocal(JSON.stringify(found.profile), displayProfileName(found.url), false)
+            profileUrl = editor.profileKey(found.url)
+        } else if (found.source === "mouse") {
+            loadLocal(JSON.stringify(found.profile), "Mouse settings", false)
+            profileUrl = "mouse"
+        }
+    }
+
+    // The mouse may be asleep: try again when it is heard, but not forever.
+    function readFailed() {
+        ++readFailures
+        if (readFailures < 3)
+            readId = ""
     }
 
     function pickButton(controlIndex) {
@@ -231,6 +277,7 @@ ApplicationWindow {
     }
 
     function queueReport(report) {
+        readId = selectedId
         if (!liveQueue.includes(report))
             liveQueue = liveQueue.concat(report)
         livePaused = false
@@ -472,13 +519,17 @@ ApplicationWindow {
         onDevicesRefreshed: Qt.callLater(window.watchSelectedDevice)
         onWriteFailed: (message, silent) => window.liveWriteFailed(message, silent)
         onMouseHeard: window.mouseHeard()
+        onMouseRead: found => window.showMouseSettings(JSON.parse(found))
+        onReadFailed: window.readFailed()
         onLiveDpiStageChanged: {
             if (liveDpiStage > 0)
                 window.mouseStage = liveDpiStage
         }
         onBusyChanged: {
-            if (!busy)
+            if (!busy) {
+                window.reading = false
                 Qt.callLater(window.flushLiveQueue)
+            }
         }
         Component.onCompleted: {
             refreshProfiles()
@@ -616,7 +667,11 @@ ApplicationWindow {
                 ToolTip.delay: 450
                 ToolTip.text: Accessible.name
                 enabled: !editor.busy
-                onClicked: editor.refresh()
+                onClicked: {
+                    window.readId = ""
+                    window.readFailures = 0
+                    editor.refresh()
+                }
             }
             WorkbenchButton {
                 objectName: "aboutButton"
@@ -646,7 +701,7 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
-        enabled: !editor.busy || editor.liveWriting
+        enabled: !editor.busy || editor.liveWriting || window.reading
         spacing: 0
 
         ButtonPanel {

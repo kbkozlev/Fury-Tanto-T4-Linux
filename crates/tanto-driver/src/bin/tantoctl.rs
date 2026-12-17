@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use tanto_driver::linux::{Device, UsbMode, discover_bluetooth, discover_usb};
+use tanto_driver::linux::{Confirmation, Device, discover_bluetooth, discover_usb};
 use tanto_driver::profile::{Profile, export_windows_profile};
 use tanto_driver::protocol::{PreparedProfile, dpi_stage_report, polling_report};
 
@@ -11,6 +11,7 @@ tantoctl profile main [FILE.json]
 tantoctl profile import FILE.pro FILE.json
 tantoctl profile export FILE.json FILE.pro
 tantoctl profile preview FILE.json
+tantoctl profile read FILE.json --device DEVICE
 tantoctl profile apply FILE.json --device DEVICE --apply
 tantoctl polling RATE --dry-run
 tantoctl polling RATE --device DEVICE --apply
@@ -19,7 +20,7 @@ tantoctl dpi-stage STAGE FILE.json --device DEVICE --apply
 tantoctl watch-dpi --device DEVICE [SECONDS]
 
 DEVICE is the /dev/hidrawN node shown by tantoctl info, or bluetooth.
-The polling rate cannot be set over Bluetooth.
+The polling rate cannot be set over Bluetooth, and settings cannot be read.
 Changing the DPI stage sends all DPI settings of FILE.json, because the mouse
 takes them only together. Use the profile that is on the mouse.";
 
@@ -61,29 +62,28 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
                 print_report(report);
             }
         }
+        ["profile", "read", path, "--device", node] => {
+            let settings = select(node)?.read_settings()?;
+            settings.profile().save(Path::new(path))?;
+            println!("Saved the settings of the mouse to {path}.");
+            if settings.plays_macro() {
+                println!("A button plays a macro. The steps of macros are not read.");
+            }
+        }
         ["profile", "apply", path, "--device", node, "--apply"] => {
             let profile = prepare_file(path)?;
             let device = select(node)?;
-            device.apply(&profile)?;
+            let confirmation = device.apply(&profile)?;
             match device {
                 Device::Bluetooth(_) => {
-                    println!(
-                        "Mouse acknowledged the DPI, power and button reports. Stored settings were not read back."
-                    );
+                    print_saved("DPI, power and buttons", confirmation);
                     println!("The polling rate was not sent. It cannot be set over Bluetooth.");
                 }
-                Device::Usb(device) if device.mode == UsbMode::Wired => {
-                    println!("Mouse acknowledged all reports. Stored settings were not read back.");
-                }
                 Device::Usb(device) if device.supports_full_profile() => {
-                    println!(
-                        "Receiver acknowledged all reports. Stored settings were not read back."
-                    );
+                    print_saved("all settings", confirmation);
                 }
                 Device::Usb(_) => {
-                    println!(
-                        "Receiver acknowledged the DPI, polling and button reports. Stored settings were not read back."
-                    );
+                    print_saved("DPI, polling and buttons", confirmation);
                     println!(
                         "Power and debounce were not sent. The DPI report used Main’s sensor settings."
                     );
@@ -92,8 +92,8 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         }
         ["polling", rate, "--dry-run"] => print_report(&polling_report(rate.parse()?)?),
         ["polling", rate, "--device", node, "--apply"] => {
-            select(node)?.set_polling(rate.parse()?)?;
-            println!("Mouse acknowledged the polling report. Stored settings were not read back.");
+            let confirmation = select(node)?.set_polling(rate.parse()?)?;
+            print_saved("the polling rate", confirmation);
         }
         ["dpi-stage", stage, path, "--dry-run"] => {
             let profile = Profile::load(Path::new(path))?;
@@ -101,8 +101,11 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
         }
         ["dpi-stage", stage, path, "--device", node, "--apply"] => {
             let profile = Profile::load(Path::new(path))?;
-            select(node)?.set_dpi_stage(&profile, parse_stage(stage)?)?;
-            println!("Mouse acknowledged DPI stage {stage} and the DPI settings of the profile.");
+            let confirmation = select(node)?.set_dpi_stage(&profile, parse_stage(stage)?)?;
+            print_saved(
+                &format!("DPI stage {stage} and the DPI settings of the profile"),
+                confirmation,
+            );
         }
         ["watch-dpi", "--device", node, tail @ ..] if tail.len() <= 1 => {
             let seconds = tail.first().unwrap_or(&"30").parse::<u64>()?;
@@ -127,6 +130,15 @@ fn prepare_file(path: &str) -> Result<PreparedProfile, String> {
         );
     }
     Ok(prepared)
+}
+
+fn print_saved(settings: &str, confirmation: Confirmation) {
+    match confirmation {
+        Confirmation::ReadBack => println!("Saved to the mouse and read back: {settings}."),
+        Confirmation::Receipt => {
+            println!("The mouse confirmed {settings}. They were not read back.");
+        }
+    }
 }
 
 fn print_report(report: &tanto_driver::protocol::Report) {

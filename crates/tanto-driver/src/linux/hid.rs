@@ -2,6 +2,10 @@ use crate::protocol::{
     LIMITED_RECEIVER_FEATURE_LENGTHS, MACRO_PART_LENGTH, MACRO_REPORT, PreparedProfile, Report,
     Updates, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, decode_write_receipt,
 };
+use crate::readback::{
+    ACCESS_LENGTH, ACCESS_REPORT, MouseSettings, access_granted, access_request,
+    is_settings_report, is_stored,
+};
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
@@ -58,6 +62,7 @@ struct Target {
     major_minor: String,
     full_profile: bool,
     macros: bool,
+    readable: bool,
 }
 
 impl UsbDevice {
@@ -83,6 +88,10 @@ impl UsbDevice {
             let mut layout = target.feature_layout().iter();
             layout.any(|(id, _)| *id == report_id) || report_id == MACRO_REPORT && target.macros
         })
+    }
+
+    pub(super) fn supports_reading(&self) -> bool {
+        self.target.as_ref().is_some_and(|target| target.readable)
     }
 
     fn configuration_target(&self) -> io::Result<&Target> {
@@ -173,6 +182,7 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
             major_minor,
             full_profile,
             macros: lengths.get(&MACRO_REPORT) == Some(&MACRO_PART_LENGTH),
+            readable: full_profile && lengths.get(&ACCESS_REPORT) == Some(&ACCESS_LENGTH),
         });
     }
     for usb in ambiguous {
@@ -401,8 +411,20 @@ impl ApplyError {
     }
 }
 
+/// How it is known that the mouse took the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Confirmation {
+    /// The mouse confirmed that it received them.
+    Receipt,
+    /// They were also read back from the mouse. This leaves out the steps of macros.
+    ReadBack,
+}
+
 /// Apply a validated profile in order.
-pub(super) fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
+pub(super) fn apply(
+    device: &UsbDevice,
+    prepared: &PreparedProfile,
+) -> Result<Confirmation, ApplyError> {
     with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
 }
 
@@ -421,8 +443,12 @@ fn with_profile_reports<T>(
 pub(super) const REPORT_INTERVAL: Duration = Duration::from_millis(500);
 pub(super) const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Send settings blocks in order, waiting for the device receipt after each.
-pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
+/// Send settings blocks in order. Each one must be confirmed by the mouse and, where
+/// that is possible, be the same when it is read back.
+pub(super) fn apply_reports(
+    device: &UsbDevice,
+    reports: &[Report],
+) -> Result<Confirmation, ApplyError> {
     let before_write = ApplyError::before_write;
     let target = device.configuration_target().map_err(before_write)?;
     if reports.iter().any(|report| {
@@ -439,6 +465,11 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let file = target.open(device.mode, true).map_err(before_write)?;
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|(_, error)| before_write(error.into()))?;
+    let mut confirmation = if target.readable {
+        Confirmation::ReadBack
+    } else {
+        Confirmation::Receipt
+    };
     send_reports(reports, |report| {
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
             send_macro(&mut file, &parts)?;
@@ -450,8 +481,28 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
         }
         // Keep the lock through the pause, including for a one-block live write.
         std::thread::sleep(REPORT_INTERVAL);
+        if target.readable && !matches!(report, Report::Macro(_)) {
+            let id = report.bytes()[0];
+            let read = read_report(id, report.bytes().len(), &mut |transfer| {
+                make_transfer(&file, transfer)
+            });
+            confirmation = confirmation.min(check_stored(report, read)?);
+        }
         Ok(())
-    })
+    })?;
+    Ok(confirmation)
+}
+
+/// A mouse that stores other settings is sent the report again. One that confirmed
+/// the report but cannot be read has most likely taken it.
+fn check_stored(report: &Report, read: io::Result<Vec<u8>>) -> Result<Confirmation, ReportFailure> {
+    match read {
+        Ok(read) if is_stored(report, &read) => Ok(Confirmation::ReadBack),
+        Ok(_) => Err(ReportFailure::Receipt(io::Error::other(
+            "it has other settings than the ones sent",
+        ))),
+        Err(_) => Ok(Confirmation::Receipt),
+    }
 }
 
 const MACRO_PART_INTERVAL: Duration = Duration::from_millis(200);
@@ -483,6 +534,125 @@ fn set_feature(file: &File, report: &[u8]) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+const READ_ATTEMPTS: usize = 3;
+/// Requests that come too fast confuse the receiver. It then returns wrong reports for
+/// as long as it is asked, and recovers when it is left alone for three seconds.
+const RECOVERY_WAITS: usize = 60;
+const OLD_REPLIES: usize = 5;
+/// The receiver needs about 0.2 seconds to get a report from the mouse.
+const ACCESS_INTERVAL: Duration = Duration::from_millis(50);
+const ACCESS_CHECKS: usize = 20;
+
+/// Read the settings stored in the mouse. It answers only after a request for access,
+/// and only once for each request. Nothing is changed in the mouse.
+pub(super) fn read_settings(device: &UsbDevice) -> Result<MouseSettings, String> {
+    if !device.supports_reading() {
+        return Err("This connection can’t read the settings of the mouse.".into());
+    }
+    let reports = read_reports(device).map_err(|error| match error.raw_os_error() {
+        Some(libc::ETIMEDOUT) => {
+            "The mouse did not answer. Move it, then use the refresh button.".to_owned()
+        }
+        Some(libc::EWOULDBLOCK) => "Another program is using the mouse.".to_owned(),
+        _ => error.to_string(),
+    })?;
+    MouseSettings::decode(&reports)
+}
+
+fn read_reports(device: &UsbDevice) -> io::Result<Vec<Vec<u8>>> {
+    let file = device.configuration_target()?.open(device.mode, true)?;
+    let file = Flock::lock(file, FlockArg::LockExclusiveNonblock).map_err(|(_, error)| error)?;
+    read_each(&WIRED_FEATURE_LENGTHS, |transfer| {
+        make_transfer(&file, transfer)
+    })
+}
+
+fn make_transfer(file: &File, transfer: Transfer) -> io::Result<Vec<u8>> {
+    match transfer {
+        Transfer::Send(bytes) => set_feature(file, bytes).map(|()| Vec::new()),
+        Transfer::Get(id, length) => get_feature(file, id, length),
+        Transfer::Wait => {
+            std::thread::sleep(ACCESS_INTERVAL);
+            Ok(Vec::new())
+        }
+    }
+}
+
+enum Transfer<'a> {
+    Send(&'a [u8]),
+    Get(u8, usize),
+    Wait,
+}
+
+fn read_each(
+    reports: &[(u8, usize)],
+    mut transfer: impl FnMut(Transfer) -> io::Result<Vec<u8>>,
+) -> io::Result<Vec<Vec<u8>>> {
+    reports
+        .iter()
+        .map(|&(id, length)| read_report(id, length, &mut transfer))
+        .collect()
+}
+
+fn read_report(
+    id: u8,
+    length: usize,
+    transfer: &mut impl FnMut(Transfer) -> io::Result<Vec<u8>>,
+) -> io::Result<Vec<u8>> {
+    let request = access_request(id).ok_or(io::ErrorKind::Unsupported)?;
+    let mut answered = false;
+    for _ in 0..READ_ATTEMPTS {
+        // The receiver keeps replies that nobody read. They can be of another report,
+        // or from before the settings changed, so throw them away. Access without a
+        // request means that there is one.
+        for _ in 0..OLD_REPLIES {
+            if !access_granted(&transfer(Transfer::Get(ACCESS_REPORT, ACCESS_LENGTH))?) {
+                break;
+            }
+            transfer(Transfer::Get(id, length))?;
+        }
+        // Ask only once: every request leads to another reply.
+        transfer(Transfer::Send(&request))?;
+        let mut granted = false;
+        for _ in 0..ACCESS_CHECKS {
+            transfer(Transfer::Wait)?;
+            granted = access_granted(&transfer(Transfer::Get(ACCESS_REPORT, ACCESS_LENGTH))?);
+            if granted {
+                break;
+            }
+        }
+        // Without access, reading the report would only time out.
+        if granted {
+            answered = true;
+            let report = transfer(Transfer::Get(id, length))?;
+            if is_settings_report(&report, id) {
+                return Ok(report);
+            }
+            for _ in 0..RECOVERY_WAITS {
+                transfer(Transfer::Wait)?;
+            }
+        }
+    }
+    Err(if answered {
+        io::Error::other(format!("The mouse returned an invalid report {id:#04x}."))
+    } else {
+        io::Error::from_raw_os_error(libc::ETIMEDOUT)
+    })
+}
+
+fn get_feature(file: &File, report_id: u8, length: usize) -> io::Result<Vec<u8>> {
+    let mut buffer = vec![0; length];
+    buffer[0] = report_id;
+    let request = nix::request_code_readwrite!(b'H', 0x07, length);
+    // HIDIOCGFEATURE fills a buffer of exactly the encoded length.
+    let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    buffer.truncate(result as usize);
+    Ok(buffer)
 }
 
 fn discard_queued_input(file: &mut File) -> io::Result<()> {
@@ -715,6 +885,7 @@ mod tests {
         let mut full_descriptor = limited_descriptor.to_vec();
         full_descriptor.extend([0x85, 5, 0x95, 12, 0xb1, 0]);
         full_descriptor.extend([0x85, 9, 0x95, 63, 0xb1, 0]);
+        full_descriptor.extend([0x85, 0xa0, 0x95, 7, 0xb1, 0]);
         let rate_only = [0x75, 8, 0x85, 6, 0x95, 8, 0xb1, 0];
 
         for (port, product, descriptor) in [
@@ -759,6 +930,8 @@ mod tests {
         assert!(!devices[2].supports_full_profile());
         assert!(devices[1].supports_report(MACRO_REPORT));
         assert!(!devices[2].supports_report(MACRO_REPORT));
+        assert!(devices[0].supports_reading() && devices[1].supports_reading());
+        assert!(!devices[2].supports_reading());
         assert!(!devices[3].supports_configuration());
         assert!(devices[3].configuration_target().is_err());
 
@@ -780,6 +953,135 @@ mod tests {
         with_profile_reports(&devices[2], &prepared, |reports| {
             assert_eq!(reports, &prepared.limited_receiver_reports());
         });
+    }
+
+    /// A receiver that keeps the replies nobody read, like the real one.
+    #[derive(Default)]
+    struct FakeReceiver {
+        replies: std::collections::VecDeque<Vec<u8>>,
+        /// Comes from the mouse after some checks for access.
+        coming: Option<(usize, Vec<u8>)>,
+        asleep: bool,
+        /// Returns the second set of settings until it is left alone for this long.
+        confused: usize,
+        requests: Vec<u8>,
+    }
+
+    impl FakeReceiver {
+        fn transfer(&mut self, transfer: Transfer) -> io::Result<Vec<u8>> {
+            match transfer {
+                Transfer::Wait => {
+                    self.confused = self.confused.saturating_sub(1);
+                    if let Some((checks, reply)) = self.coming.take() {
+                        if checks == 0 {
+                            self.replies.push_back(reply);
+                        } else {
+                            self.coming = Some((checks - 1, reply));
+                        }
+                    }
+                }
+                Transfer::Send(request) => {
+                    self.requests.push(request[1]);
+                    let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+                    let mut reports = prepared.reports().iter().map(|report| report.bytes());
+                    let reply = reports.find(|report| report[0] == request[1]).unwrap();
+                    let mut reply = reply.to_vec();
+                    if self.confused > 0 {
+                        self.confused = 60;
+                        reply[2] = 2;
+                    }
+                    if !self.asleep {
+                        self.coming = Some((3, reply));
+                    }
+                }
+                Transfer::Get(ACCESS_REPORT, _) => {
+                    return Ok(vec![ACCESS_REPORT, u8::from(!self.replies.is_empty())]);
+                }
+                Transfer::Get(..) => {
+                    let reply = self.replies.pop_front();
+                    return reply.ok_or(io::Error::from_raw_os_error(libc::ETIMEDOUT));
+                }
+            }
+            Ok(Vec::new())
+        }
+
+        fn read(&mut self) -> io::Result<Vec<Vec<u8>>> {
+            read_each(&WIRED_FEATURE_LENGTHS, |transfer| self.transfer(transfer))
+        }
+    }
+
+    #[test]
+    fn reads_each_report_once_and_ignores_old_replies() {
+        let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+        let expected: Vec<_> = prepared
+            .reports()
+            .iter()
+            .map(|report| report.bytes().to_vec())
+            .collect();
+        let mut receiver = FakeReceiver::default();
+        assert_eq!(receiver.read().unwrap(), expected);
+        assert_eq!(receiver.requests, [4, 5, 6, 8]);
+        assert!(receiver.replies.is_empty() && receiver.coming.is_none());
+
+        // Asking a confused receiver again at once never gives the right settings.
+        receiver.confused = 60;
+        assert_eq!(receiver.read().unwrap(), expected);
+
+        // One of another report, and one of this report with older settings.
+        let mut old = Profile::main();
+        old.stages[0].dpi = Some(400);
+        let old = PreparedProfile::new(&old).unwrap().reports()[0];
+        receiver.replies = [expected[3].clone(), old.bytes().to_vec()].into();
+        assert_eq!(receiver.read().unwrap(), expected);
+
+        // An old reply that arrives only after the request is recognised by its ID.
+        let mut first = true;
+        let late = read_each(&WIRED_FEATURE_LENGTHS, |transfer| {
+            if first && matches!(transfer, Transfer::Wait) {
+                first = false;
+                receiver.replies.push_back(expected[3].clone());
+            }
+            receiver.transfer(transfer)
+        });
+        assert_eq!(late.unwrap(), expected);
+    }
+
+    #[test]
+    fn sends_settings_again_that_were_not_stored() {
+        let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+        let polling = prepared.reports()[2];
+        let mut other = polling.bytes().to_vec();
+        (other[3], other[4]) = (2, !2);
+        let mut replies = vec![other.clone(), other.clone(), polling.bytes().to_vec()];
+        replies.reverse();
+        let mut sent = 0;
+        send_reports(&[polling], |report| {
+            sent += 1;
+            check_stored(report, Ok(replies.pop().unwrap())).map(drop)
+        })
+        .unwrap();
+        assert_eq!(sent, 3);
+
+        let error = send_reports(&[polling], |report| {
+            check_stored(report, Ok(other.clone())).map(drop)
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("other settings"), "{error}");
+        assert!(!error.silent);
+
+        let unreadable = check_stored(&polling, Err(io::ErrorKind::TimedOut.into()));
+        assert_eq!(unreadable.unwrap(), Confirmation::Receipt);
+    }
+
+    #[test]
+    fn does_not_read_a_mouse_that_gives_no_access() {
+        let mut receiver = FakeReceiver {
+            asleep: true,
+            ..FakeReceiver::default()
+        };
+        let error = receiver.read().unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::ETIMEDOUT));
+        assert_eq!(receiver.requests, [4; READ_ATTEMPTS]);
     }
 
     #[test]

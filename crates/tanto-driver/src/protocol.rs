@@ -238,11 +238,11 @@ fn prepare_power(profile: &Profile) -> Report {
 
 /// The slot that each physical button reads, in the order of `BUTTON_NAMES`. The
 /// Windows app puts the action of the DPI button in slot 3, which the mouse ignores.
-const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 5, 6, 7];
+pub(crate) const BUTTON_SLOTS: [usize; 6] = [0, 1, 2, 5, 6, 7];
 const LEFT_CLICK_CODE: u8 = 0x02;
-const SHORTCUT_CODE: u8 = 0x11;
-const MACRO_CODE: u8 = 0x12;
-const TEMPORARY_DPI_CODE: u8 = 0x10;
+pub(crate) const SHORTCUT_CODE: u8 = 0x11;
+pub(crate) const MACRO_CODE: u8 = 0x12;
+pub(crate) const TEMPORARY_DPI_CODE: u8 = 0x10;
 
 fn prepare_buttons(profile: &Profile) -> Result<Report, String> {
     let mut buttons = MAIN_BUTTONS;

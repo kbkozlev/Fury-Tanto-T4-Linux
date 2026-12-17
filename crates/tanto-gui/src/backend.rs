@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 use tanto_driver::protocol::Report;
 #[cfg(not(all(feature = "hardware", target_os = "linux")))]
 use tanto_driver::protocol::Updates;
+use tanto_driver::readback::MouseSettings;
 
 #[cfg(all(feature = "hardware", target_os = "linux"))]
 pub use linux::MouseMonitor;
@@ -76,6 +77,23 @@ impl Target {
         self.supports_report(0x06)
     }
 
+    pub fn can_read(&self) -> bool {
+        match self {
+            Self::Demo => false,
+            #[cfg(all(feature = "hardware", target_os = "linux"))]
+            Self::Hardware(device) => device.supports_reading(),
+        }
+    }
+
+    /// Read the settings stored in the mouse.
+    pub fn read_settings(&self) -> Result<MouseSettings, String> {
+        match self {
+            Self::Demo => Err("The demo has no mouse to read.".into()),
+            #[cfg(all(feature = "hardware", target_os = "linux"))]
+            Self::Hardware(device) => device.read_settings(),
+        }
+    }
+
     /// Write one settings block. Its first report gives it its name.
     pub fn write_block(&self, reports: &[Report]) -> Result<String, WriteError> {
         let name = reports.first().map_or("Nothing", Report::name);
@@ -85,7 +103,7 @@ impl Target {
             )),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
             Self::Hardware(device) => {
-                device.apply_reports(reports).map_err(|error| WriteError {
+                let confirmation = device.apply_reports(reports).map_err(|error| WriteError {
                     message: if error.silent {
                         format!("{error} The settings are sent when it is back.")
                     } else {
@@ -93,9 +111,18 @@ impl Target {
                     },
                     silent: error.silent,
                 })?;
-                Ok(format!(
-                    "Device acknowledged: {name}. Stored settings were not read back."
-                ))
+                let macros = reports
+                    .iter()
+                    .any(|report| matches!(report, Report::Macro(_)));
+                Ok(match confirmation {
+                    linux::Confirmation::ReadBack if macros => {
+                        format!("Saved to the mouse: {name}. The steps of macros can’t be checked.")
+                    }
+                    linux::Confirmation::ReadBack => {
+                        format!("Saved to the mouse and checked: {name}.")
+                    }
+                    linux::Confirmation::Receipt => format!("The mouse confirmed: {name}."),
+                })
             }
         }
     }
@@ -130,6 +157,7 @@ impl Inventory {
             // Without a writable device, the rate can still be edited in the profile.
             "polling_write": target.as_ref().is_none_or(Target::can_set_polling),
             "limited_write": target.as_ref().is_some_and(Target::limited_write),
+            "readable": target.as_ref().is_some_and(Target::can_read),
             "battery_percent": battery_percent,
             "write_hint": write_hint,
         }));
