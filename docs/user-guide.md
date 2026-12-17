@@ -122,8 +122,8 @@ usages, named after the US keyboard layout:
 - Each report replaces a complete block. Unset fields use the built-in Main
   write templates, not retained device values. Writes wait for a matching
   device receipt and pause 500 ms between blocks. The receiver
-  sometimes loses a report or its receipt, so a report without one is sent up to
-  five times. After that, or when a transfer fails, the queue stops until you
+  sometimes loses a report or its receipt. The app then reads the block back, and
+  sends it again if it is not stored, up to five times in all. After that, or when a transfer fails, the queue stops until you
   retry. Over the cable and the receiver, each block is also read back from the mouse
   and compared. If it differs, it is sent again. Over Bluetooth, and for the steps of
   macros, the app relies on the receipt alone.

@@ -438,36 +438,49 @@ pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<()
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
         .map_err(|_| before_write(io::Error::other("Another program is using the mouse.")))?;
     send_reports(reports, |report| {
+        let can_check = target.readable && !matches!(report, Report::Macro(_));
+        let mut confirmed = true;
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
             send_macro(&mut file, &parts)?;
         } else {
             discard_queued_input(&mut file).map_err(ReportFailure::Transfer)?;
             set_feature(&file, report.bytes()).map_err(ReportFailure::Transfer)?;
-            wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT)
-                .map_err(ReportFailure::Receipt)?;
+            match wait_for_receipt(&mut file, report.bytes()[0], RECEIPT_TIMEOUT) {
+                Ok(()) => {}
+                Err(error) if can_check && error.kind() == io::ErrorKind::TimedOut => {
+                    confirmed = false;
+                }
+                Err(error) => return Err(ReportFailure::Receipt(error)),
+            }
         }
         // Keep the lock through the pause, including for a one-block live write.
         std::thread::sleep(REPORT_INTERVAL);
-        if target.readable && !matches!(report, Report::Macro(_)) {
+        if can_check {
             let id = report.bytes()[0];
             let read = read_report(id, report.bytes().len(), &mut |transfer| {
                 make_transfer(&file, transfer)
             });
-            check_stored(report, read)?;
+            check_stored(report, confirmed, read)?;
         }
         Ok(())
     })
 }
 
 /// A mouse that stores other settings is sent the report again. One that confirmed
-/// the report but cannot be read has most likely taken it.
-fn check_stored(report: &Report, read: io::Result<Vec<u8>>) -> Result<(), ReportFailure> {
+/// the report but cannot be read has most likely taken it. A mouse that is moving
+/// often overwrites its receipt with movement data, so a missing one proves nothing.
+fn check_stored(
+    report: &Report,
+    confirmed: bool,
+    read: io::Result<Vec<u8>>,
+) -> Result<(), ReportFailure> {
     match read {
         Ok(read) if is_stored(report, &read) => Ok(()),
         Ok(_) => Err(ReportFailure::Receipt(io::Error::other(
             "The mouse still has other settings.",
         ))),
-        Err(_) => Ok(()),
+        Err(_) if confirmed => Ok(()),
+        Err(_) => Err(ReportFailure::Receipt(no_receipt(true))),
     }
 }
 
@@ -1021,18 +1034,34 @@ mod tests {
         let mut sent = 0;
         send_reports(&[polling], |report| {
             sent += 1;
-            check_stored(report, Ok(replies.pop().unwrap()))
+            check_stored(report, true, Ok(replies.pop().unwrap()))
         })
         .unwrap();
         assert_eq!(sent, 3);
 
-        let error =
-            send_reports(&[polling], |report| check_stored(report, Ok(other.clone()))).unwrap_err();
+        let error = send_reports(&[polling], |report| {
+            check_stored(report, true, Ok(other.clone()))
+        })
+        .unwrap_err();
         assert!(error.to_string().contains("other settings"), "{error}");
         assert!(!error.silent);
 
-        let unreadable = check_stored(&polling, Err(io::ErrorKind::TimedOut.into()));
-        assert!(unreadable.is_ok());
+        let unreadable =
+            |confirmed| check_stored(&polling, confirmed, Err(io::ErrorKind::TimedOut.into()));
+        assert!(unreadable(true).is_ok());
+        assert!(unreadable(false).is_err());
+    }
+
+    #[test]
+    fn settings_that_are_stored_need_no_receipt() {
+        let prepared = PreparedProfile::new(&Profile::main()).unwrap();
+        for report in prepared.reports() {
+            let stored = report.bytes().to_vec();
+            assert!(check_stored(report, false, Ok(stored)).is_ok());
+            let mut other = report.bytes().to_vec();
+            other[3] ^= 1;
+            assert!(check_stored(report, false, Ok(other)).is_err());
+        }
     }
 
     #[test]
