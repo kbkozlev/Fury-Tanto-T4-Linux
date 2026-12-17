@@ -51,9 +51,9 @@ report at all, for as long as it is asked. It recovers when it is left alone for
 seconds (**tested**). So wait for each reply, check the report ID, the set number and the
 checksum, and pause before asking again.
 
-Report `0x0c`, read the same way with the length `0a`, returned `0c 0c 01 01 fe 01`.
-According to the notes for the X11, the fourth byte is the set in use, followed by its
-inverse and by the number of sets that can be switched between.
+Report `0x0c`, read the same way with the length `0a`, returned `0c 0c 01 01 fe 01`. The
+fourth byte is the set in use, followed by its inverse and by the number of sets that can
+be switched between. See [Sets of settings](#sets-of-settings).
 
 Without the first two steps every read times out after 5 seconds, over the cable and the
 receiver (**tested**). Reading macros, `0x09`, has not been tried. The sequence comes
@@ -193,6 +193,28 @@ last part has `0c`, the bytes it uses. Over Bluetooth all 131 bytes go in one wr
 The mouse answers once, after the last part, with `03 10 50 status 09`. The
 receiver sometimes loses a part: 2 of 28 macros were rejected with status 1. The
 mouse then keeps the previous macro, and sending the whole macro again works.
+
+### Sets of settings
+
+The mouse can switch between its five sets, but this driver always uses set 1, as the
+Windows app does. The sets have no connection to the **mode** button on the bottom, which
+changes the Bluetooth device: with three sets turned on, two Bluetooth devices both used
+set 1 (**tested**). The following was tested over the receiver with sets 1 to 3:
+
+- Each set has its own DPI, power, polling and button reports. The third byte of a
+  report is the set it is written to.
+- The Feature Report `0c 0a set ~set count ~count` switches to a set and says how many
+  there are. `~` means all bits inverted.
+- The button action `34 00 00` switches to the next set, and from the last one to set 1.
+  A set whose buttons do not have this action cannot be left with the mouse. The mouse
+  then sends `03 10 80 set-1 00`.
+- Writing the polling report to a set that is not in use also replaces its DPI, power and
+  button reports with those of the set in use. Write it before the others.
+- When the computer switches back to set 1, the mouse keeps using the DPI, power and
+  polling settings of the previous set. Sending `0x0c` a second time did not reliably fix
+  this. Writing the DPI report to set 1 did. Switching with a button works at once.
+
+Sets 4 and 5, the cable, and whether each set can have its own macros were not tested.
 
 ## Messages from the mouse
 
