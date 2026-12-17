@@ -3,7 +3,7 @@
 ## Build the packages
 
 The [Fedora spec](../packaging/fury-tanto-t4.spec) and [Debian rules](../debian/rules)
-build the same GUI, CLI, desktop launcher, and udev rule. The
+build the same GUI, CLI, desktop launcher, page for software centers and udev rule. The
 [Packages workflow](../.github/workflows/packages.yml) builds, tests and installs
 both packages when a version tag is pushed. It can also be started manually from
 the Actions tab, which builds the packages without creating a release.
@@ -34,7 +34,8 @@ packaging/build-deb.sh
    EOF
    ```
 
-2. Retake the screenshots in `docs/` if the window changed.
+2. Retake the screenshots in `docs/` if the window changed. Software centers show them
+   too, from `master`, so keep their names.
 3. Commit, open a pull request and merge it.
 4. Push the tag from `master`, such as `v1.3.0`. The workflow creates a draft
    release with both packages and their checksums. Review it and publish it on

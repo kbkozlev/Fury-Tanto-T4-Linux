@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What GNOME Software, KDE Discover and other software centers show about the app.
+     packaging/set-version.sh adds each new release at the top of the list. -->
+<component type="desktop-application">
+  <id>io.github.kbkozlev.FuryTantoT4</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Fury Tanto T4</name>
+  <summary>Configure the Fury Tanto T4 mouse</summary>
+  <developer id="io.github.kbkozlev">
+    <name>Tanto Linux contributors</name>
+  </developer>
+  <description>
+    <p>
+      Set up the Fury Tanto T4 Wireless mouse over the USB cable, the 2.4 GHz receiver or
+      Bluetooth. The mouse stores the settings itself, so they keep working when the app is
+      closed and on other computers.
+    </p>
+    <p>With the app you can:</p>
+    <ul>
+      <li>Choose what each button does: clicks, shortcuts, media keys and more</li>
+      <li>Record macros or build them step by step, and play them from the mouse</li>
+      <li>Set seven DPI stages from 50 to 12,000 DPI, and see which one is in use</li>
+      <li>Set the polling rate, sleep times, debounce, angle snapping and jitter control</li>
+      <li>See the battery level and whether the mouse is charging</li>
+      <li>Keep several profiles, and exchange them with the Windows app</li>
+      <li>Undo and redo your changes</li>
+    </ul>
+    <p>
+      Over Bluetooth, the mouse does not let the app read its settings or change the polling
+      rate. This is not an official Fury product.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.kbkozlev.FuryTantoT4.desktop</launchable>
+  <provides>
+    <binary>tanto-gui</binary>
+    <binary>tantoctl</binary>
+  </provides>
+  <keywords>
+    <keyword>mouse</keyword>
+    <keyword>DPI</keyword>
+    <keyword>macro</keyword>
+    <keyword>polling rate</keyword>
+    <keyword>gaming</keyword>
+  </keywords>
+  <url type="homepage">https://github.com/kbkozlev/Fury-Tanto-T4-Linux</url>
+  <url type="bugtracker">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/issues</url>
+  <url type="help">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/blob/master/docs/user-guide.md</url>
+  <url type="vcs-browser">https://github.com/kbkozlev/Fury-Tanto-T4-Linux</url>
+  <url type="contribute">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/blob/master/CONTRIBUTING.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Buttons, DPI stages and polling rate</caption>
+      <image>https://raw.githubusercontent.com/kbkozlev/Fury-Tanto-T4-Linux/master/docs/screenshot.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose an action for a button</caption>
+      <image>https://raw.githubusercontent.com/kbkozlev/Fury-Tanto-T4-Linux/master/docs/screenshot-menus.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Build a macro step by step</caption>
+      <image>https://raw.githubusercontent.com/kbkozlev/Fury-Tanto-T4-Linux/master/docs/screenshot-macros.png</image>
+    </screenshot>
+  </screenshots>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <recommends>
+    <display_length compare="ge">990</display_length>
+  </recommends>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.6.0" date="2026-12-17">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.6.0</url>
+      <description>
+        <ul>
+          <li>Show the settings and macros stored in the mouse, over USB and the receiver.</li>
+          <li>Warn that settings cannot be read over Bluetooth.</li>
+          <li>Save settings reliably while the mouse is moving.</li>
+          <li>Export profiles as files for the Windows app.</li>
+          <li>Open the mouse settings of KDE and GNOME from the app.</li>
+          <li>Make all messages short.</li>
+          <li>Change the license to the GNU GPL, version 3 or later.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.5.0" date="2026-12-17">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.5.0</url>
+      <description>
+        <ul>
+          <li>Add repeated click, which sends left clicks while a button is held.</li>
+          <li>Add temporary DPI, which changes the pointer speed while a button is held.</li>
+          <li>Export macros as files for the Windows app.</li>
+          <li>Fix macro names and the polling rate when importing files of the Windows app.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.4.0" date="2026-12-16">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.4.0</url>
+      <description>
+        <ul>
+          <li>Fix the DPI button, which ignored the action chosen for it.</li>
+          <li>Switch the DPI stage in the app when no button does it, or with tantoctl.</li>
+          <li>Say when the mouse is asleep, send the settings when it wakes up and confirm them.</li>
+          <li>Open the run dialog with Alt+F2, which works on Linux desktops.</li>
+          <li>Explain the hibernation time in its tooltip.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.3.0" date="2026-12-16">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.3.0</url>
+      <description>
+        <ul>
+          <li>Play macros from the mouse on all three connections.</li>
+          <li>Create macros as a list of steps, by recording them or as code.</li>
+          <li>Show the battery level and whether the mouse is charging.</li>
+          <li>Notice when the cable, receiver or Bluetooth connection changes.</li>
+          <li>Rename profiles in the app.</li>
+          <li>Show the app version in an About window.</li>
+          <li>Send settings again when the mouse does not confirm them.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.2.0" date="2026-12-15">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.2.0</url>
+      <description>
+        <ul>
+          <li>Configure DPI, power and buttons over Bluetooth.</li>
+          <li>Apply changes and loaded profiles to the mouse automatically.</li>
+          <li>Add keyboard shortcuts for buttons and group the button actions.</li>
+          <li>Always keep a left click on one of the buttons.</li>
+          <li>Keep the mouse on its current DPI stage when DPI settings change.</li>
+          <li>Remove the lift-off distance control, which the mouse does not support.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-12-11">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.1.0</url>
+      <description>
+        <ul>
+          <li>Redesign the workbench and add 2.4 GHz receiver configuration.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-12-11">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.0.0</url>
+      <description>
+        <ul>
+          <li>First packaged release.</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -13,6 +13,7 @@ BuildRequires:  qt6-qtbase-devel >= 6.5
 BuildRequires:  qt6-qtdeclarative-devel >= 6.5
 BuildRequires:  qt6-qtsvg
 BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
 Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
 Recommends:     qt6-qtwayland
@@ -42,6 +43,7 @@ packaging/install-files.sh target/release %{buildroot}
 export QMAKE=%{_bindir}/qmake6
 cargo test --locked --workspace
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
+appstreamcli validate --no-net %{buildroot}%{_metainfodir}/io.github.kbkozlev.FuryTantoT4.metainfo.xml
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software XDG_DATA_HOME="$PWD/target/smoke-data" \
     %{buildroot}%{_bindir}/tanto-gui --smoke-test
 
@@ -60,6 +62,7 @@ fi
 %{_bindir}/tantoctl
 %{_mandir}/man1/tantoctl.1*
 %{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
+%{_metainfodir}/io.github.kbkozlev.FuryTantoT4.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/io.github.kbkozlev.FuryTantoT4.svg
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 

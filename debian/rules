@@ -14,5 +14,6 @@ override_dh_auto_install:
 override_dh_auto_test:
 	cargo test --locked --workspace
 	desktop-file-validate crates/tanto-gui/desktop/io.github.kbkozlev.FuryTantoT4.desktop
+	appstreamcli validate --no-net crates/tanto-gui/desktop/io.github.kbkozlev.FuryTantoT4.metainfo.xml
 	QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software XDG_DATA_HOME="$(CURDIR)/target/smoke-data" \
 	    target/release/tanto-gui --smoke-test

@@ -29,6 +29,7 @@ case $package in
     *.deb) dpkg -L fury-tanto-t4 ;;
 esac | grep -x '/usr/share/man/man1/tantoctl\.1\.gz'
 test -f /usr/share/applications/io.github.kbkozlev.FuryTantoT4.desktop
+test -f /usr/share/metainfo/io.github.kbkozlev.FuryTantoT4.metainfo.xml
 
 case $package in
     *.rpm) dnf -y remove fury-tanto-t4 ;;
