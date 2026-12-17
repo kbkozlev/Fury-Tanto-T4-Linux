@@ -25,18 +25,20 @@ The Windows app was studied without running it, from the
 
 ### Reading the settings back
 
-No way has been found yet.
+This does not work in any mode with the requests known so far:
 
 - The Windows app never does it. Its USB library has a function for it, `GetFeature`,
   which the app does not call, and it has no function to read a Bluetooth value.
-- Over the receiver, the mouse's interface 2 lists its settings as Feature Reports,
-  which can normally be read. The receiver does not answer: every request timed out
-  after 5 seconds (**tested** with all listed reports except `0xa0`). The mouse kept
-  working.
+- Interface 2 lists the settings as Feature Reports, which can normally be read. The
+  mouse does not answer, over the cable or the receiver: every request timed out after
+  5 seconds (**tested** with reports `0x04`, `0x05`, `0x06` and `0x08` on both, and on
+  the receiver with all others in the list except `0xa0`). The mouse kept working.
 - Over Bluetooth, `0xfee1` is the only readable characteristic of the settings
   service. It holds ten bytes: a counter that goes up with every read, eight zeros and
   the counter again (**tested** with 303 reads). It contains no settings.
-- The cable has not been tried.
+
+`0xfee2` accepts commands, but none are known. Do not guess them: a wrong one could
+change or damage something in the mouse.
 
 ## Settings reports
 
