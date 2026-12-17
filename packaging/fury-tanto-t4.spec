@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.7.0
+Version:        1.8.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        GPL-3.0-or-later
@@ -68,6 +68,13 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.8.0-1
+- Packages for Ubuntu 26.04 LTS, openSUSE Tumbleweed and Arch Linux.
+- Show the app in software centers before it is installed, once the package repository is added.
+- Keep the file dialog in front of the app.
+- Do not list a file exported for Windows as a second profile.
+- Do not hold back updates of Qt on Fedora.
+
 * Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.7.0-1
 - Undo and redo changes, with buttons or Ctrl+Z and Ctrl+Shift+Z.
 - Save with Ctrl+S and open a profile with Ctrl+O.

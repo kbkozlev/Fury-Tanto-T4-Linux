@@ -71,6 +71,18 @@
   </recommends>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.8.0" date="2026-12-17">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.8.0</url>
+      <description>
+        <ul>
+          <li>Packages for Ubuntu 26.04 LTS, openSUSE Tumbleweed and Arch Linux.</li>
+          <li>Show the app in software centers before it is installed, once the package repository is added.</li>
+          <li>Keep the file dialog in front of the app.</li>
+          <li>Do not list a file exported for Windows as a second profile.</li>
+          <li>Do not hold back updates of Qt on Fedora.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.0" date="2026-12-17">
       <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.7.0</url>
       <description>

@@ -1,3 +1,13 @@
+fury-tanto-t4 (1.8.0) trixie; urgency=medium
+
+  * Packages for Ubuntu 26.04 LTS, openSUSE Tumbleweed and Arch Linux.
+  * Show the app in software centers before it is installed, once the package repository is added.
+  * Keep the file dialog in front of the app.
+  * Do not list a file exported for Windows as a second profile.
+  * Do not hold back updates of Qt on Fedora.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Thu, 17 Dec 2026 23:35:06 +0200
+
 fury-tanto-t4 (1.7.0) trixie; urgency=medium
 
   * Undo and redo changes, with buttons or Ctrl+Z and Ctrl+Shift+Z.
