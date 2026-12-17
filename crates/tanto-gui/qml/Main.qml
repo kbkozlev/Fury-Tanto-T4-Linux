@@ -67,6 +67,12 @@ ApplicationWindow {
     property string readId: ""
     property int readFailures: 0
     property bool reading: false
+    // The Bluetooth mouse whose settings may be replaced with those shown.
+    property string knownId: ""
+    // What to go back to when the first change over Bluetooth is cancelled.
+    property var beforeChange: null
+    readonly property bool mustAsk: canWrite && selectedDevice?.connection === "Bluetooth" && selectedId !== knownId
+    readonly property bool asking: bluetoothDialog.visible
     property int inFlightReport: 0
     property bool applying: false
     property var rejectedBlocks: []
@@ -107,6 +113,8 @@ ApplicationWindow {
         readId = ""
         readFailures = 0
         waitingForMouse = false
+        beforeChange = null
+        bluetoothDialog.close()
         // A mouse that hibernates disconnects from Bluetooth. When the same one is
         // back, send what was changed in the meantime.
         if (livePaused && id !== "" && id === heardId && selectedDevice.connection === "Bluetooth") {
@@ -117,8 +125,12 @@ ApplicationWindow {
 
     function flushLiveQueue() {
         if (livePaused || !canWrite || editor.busy || activeSliders > 0
-                || liveApplyTimer.running || discardDialog.visible)
+                || liveApplyTimer.running || discardDialog.visible || asking)
             return
+        if (liveQueue.length > 0 && mustAsk && !applyingProfile) {
+            bluetoothDialog.open()
+            return
+        }
         while (liveQueue.length > 0) {
             const report = liveQueue[0]
             liveQueue = liveQueue.slice(1)
@@ -149,6 +161,37 @@ ApplicationWindow {
         return JSON.stringify(data)
     }
 
+    function rememberBeforeChange() {
+        if (mustAsk && !beforeChange)
+            beforeChange = {
+                profile: serialise(),
+                dirty: dirty,
+                mouseStage: mouseStage,
+                editedStage: editedStage,
+                queue: liveQueue
+            }
+    }
+
+    function replaceMouseSettings() {
+        knownId = selectedId
+        beforeChange = null
+        Qt.callLater(window.flushLiveQueue)
+    }
+
+    // Changes from before the mouse was connected, and macros, keep waiting.
+    function cancelChange() {
+        if (beforeChange) {
+            const before = beforeChange
+            beforeChange = null
+            profile = JSON.parse(before.profile)
+            dirty = before.dirty
+            mouseStage = before.mouseStage
+            editedStage = before.editedStage
+            liveQueue = before.queue
+        }
+        livePaused = liveQueue.length > 0
+    }
+
     function finishApplying() {
         const problems = rejectedBlocks.join(" ")
         const name = applyingProfile
@@ -157,6 +200,9 @@ ApplicationWindow {
         rejectedBlocks = []
         applyingProfile = ""
         confirmApplied = false
+        // All settings of the mouse are now the ones shown.
+        if (name && !problems)
+            knownId = selectedId
         if (name) {
             const result = "“" + name + "” " + (editor.isDemo() ? "applied (demo)" : "applied")
             editor.status = problems ? result + ", except: " + problems : result + "."
@@ -200,6 +246,7 @@ ApplicationWindow {
         livePaused = false
         rejectedBlocks = []
         applyingProfile = profileName
+        beforeChange = null
         editedStage = 0
         readId = selectedId
         if (canWrite) {
@@ -272,6 +319,8 @@ ApplicationWindow {
         transform(updated)
         if (JSON.stringify(updated) === before)
             return
+        if (report)
+            rememberBeforeChange()
         profile = updated
         dirty = true
         if (report)
@@ -362,7 +411,6 @@ ApplicationWindow {
         const previous = profile.stages[index]
         if (previous.dpi === dpi && previous.enabled === enabled)
             return
-        editedStage = index + 1
         edit(updated => {
             updated.stages[index] = {
                 dpi: dpi,
@@ -376,10 +424,12 @@ ApplicationWindow {
                 updated.active_stage = first < 0 ? null : first + 1
             }
         }, 0x04)
+        editedStage = index + 1
     }
 
     // Unset buttons are written with Main's action, so show that one.
     function applyStage(number) {
+        rememberBeforeChange()
         mouseStage = number
         editedStage = number
         queueReport(0x04)
@@ -796,6 +846,13 @@ ApplicationWindow {
             window.runDiscard(window.discardAction, window.discardProfileUrl)
         }
         onClosed: Qt.callLater(window.flushLiveQueue)
+    }
+
+    BluetoothDialog {
+        id: bluetoothDialog
+        app: window
+        onAccepted: window.replaceMouseSettings()
+        onRejected: window.cancelChange()
     }
 
     Notice {

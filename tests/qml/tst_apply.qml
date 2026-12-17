@@ -98,6 +98,7 @@ AppTest {
         verifyNothingSent()
         compare(app.mouseOutdated, true)
         click("retryApply")
+        click("bluetoothReplace")
         compare(sentReports(), [power])
         setSleep(90)
         compare(sentReports(), [power])
@@ -159,6 +160,7 @@ AppTest {
         editor.mouseHeard()
         verifyNothingSent()
         click("retryApply")
+        click("bluetoothReplace")
         compare(sentReports(), [power])
     }
 
@@ -176,6 +178,8 @@ AppTest {
 
     function test_bluetooth_mouse_gets_the_settings_when_it_reconnects() {
         connectMouse(editor.bluetooth)
+        app.openMain()
+        compare(sentReports(), [dpi, power, buttons])
         editor.mouseHeard()
         connectMouse(null)
         setSleep(60)
@@ -188,6 +192,8 @@ AppTest {
     // With the receiver plugged in, the app selects it while Bluetooth is away.
     function test_bluetooth_mouse_returns_after_the_receiver_was_tried() {
         connectMouse(editor.bluetooth)
+        app.openMain()
+        compare(sentReports(), [dpi, power, buttons])
         editor.mouseHeard()
         connectMouse(editor.usb)
         changeSleepWhileAsleep(60)
