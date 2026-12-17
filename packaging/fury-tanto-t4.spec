@@ -1,5 +1,5 @@
 Name:           fury-tanto-t4
-Version:        1.6.0
+Version:        1.7.0
 Release:        1%{?dist}
 Summary:        Linux configuration utility for the Fury Tanto T4 Wireless mouse
 License:        GPL-3.0-or-later
@@ -67,6 +67,18 @@ fi
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules
 
 %changelog
+* Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.7.0-1
+- Undo and redo changes, with buttons or Ctrl+Z and Ctrl+Shift+Z.
+- Save with Ctrl+S and open a profile with Ctrl+O.
+- Ask before the first change over Bluetooth, where the settings of the mouse cannot be read.
+- Say when there is no access to the mouse, and how to get it.
+- Use the file dialogs of the desktop instead of those of KDE.
+- Suggest the name of the profile or macro when exporting it.
+- Keep the window still when messages and the battery level appear.
+- Explain wrong numbers and files in tantoctl, and do not crash when its output is cut off.
+- Simpler user guide with troubleshooting, a guide and a manual page for tantoctl, and complete protocol notes.
+- Describe the app in software centers.
+
 * Thu Dec 17 2026 Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com> - 1.6.0-1
 - Show the settings and macros stored in the mouse, over USB and the receiver.
 - Warn that settings cannot be read over Bluetooth.

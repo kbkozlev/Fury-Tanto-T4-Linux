@@ -48,6 +48,10 @@ collects the packages of all published releases, signs them and publishes APT an
 DNF repositories on GitHub Pages. Publishing a release starts it. It can also be
 run by hand from the Actions tab. Pre-releases and drafts are left out.
 
+The repositories also describe the app for Discover and GNOME Software, so it can
+be found there before it is installed. The text and pictures come from the
+[metainfo file](../crates/tanto-gui/desktop/io.github.kbkozlev.FuryTantoT4.metainfo.xml).
+
 It needs this setup once:
 
 1. In the repository settings, open **Pages** and set the source to **GitHub
