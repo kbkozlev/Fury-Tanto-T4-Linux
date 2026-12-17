@@ -394,7 +394,8 @@ ApplicationWindow {
 
     function chooseSaveFile() {
         // Take over a value that is still being typed.
-        contentItem.forceActiveFocus()
+        if (activeFocusItem)
+            activeFocusItem.focus = false
         editor.chooseFile("save")
     }
 
