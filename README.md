@@ -24,7 +24,7 @@ The macro manager, where macros are built from steps, recorded or pasted as code
 - Polling rate, sleep, hibernation, debounce, angle snapping and jitter control
 - Opens the mouse settings of KDE and GNOME for pointer speed and acceleration
 - Profiles, with import and export of the Windows app's `.pro` and `.macro` files
-- Changes are applied to the mouse as you make them
+- Changes are applied to the mouse as you make them, with undo and redo
 
 The goal is to match Fury's Windows app and then go further where the mouse allows
 it. Over Bluetooth the mouse always runs at about 133 Hz, so the polling rate can only
@@ -73,6 +73,7 @@ the app with sudo. The packages also install `tantoctl`.
 ## More
 
 - [User guide](docs/user-guide.md)
+- [Troubleshooting](docs/user-guide.md#troubleshooting), and how to report a problem
 - [Command line](docs/tantoctl.md): every `tantoctl` command, scripts and the profile format
 - [Contributing](CONTRIBUTING.md), including how to build from source
 - [Mouse protocol](docs/protocol.md)
