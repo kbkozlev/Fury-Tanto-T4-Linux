@@ -1,6 +1,6 @@
 # Maintainer: Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>
 pkgname=fury-tanto-t4
-pkgver=1.7.0
+pkgver=1.8.0
 pkgrel=1
 pkgdesc='Configuration utility for the Fury Tanto T4 Wireless mouse'
 arch=(x86_64)
