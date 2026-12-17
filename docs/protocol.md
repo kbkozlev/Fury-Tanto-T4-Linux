@@ -33,7 +33,10 @@ No way has been found yet.
   which can normally be read. The receiver does not answer: every request timed out
   after 5 seconds (**tested** with all listed reports except `0xa0`). The mouse kept
   working.
-- The cable and Bluetooth characteristic `0xfee1` have not been tried.
+- Over Bluetooth, `0xfee1` is the only readable characteristic of the settings
+  service. It holds ten bytes: a counter that goes up with every read, eight zeros and
+  the counter again (**tested** with 303 reads). It contains no settings.
+- The cable has not been tried.
 
 ## Settings reports
 
@@ -183,8 +186,9 @@ and it then stayed awake for seven minutes until it was moved.
 | `0xfee3` | Write. Takes the same bytes as over USB, report ID included |
 | `0xfee4` | Notify. Sends the same messages as over USB, without the leading `03` |
 
-Both belong to service `0xfee0`, which also has `0xfee1` (read), `0xfee2` (write
-without response) and `0xfee5` (indicate). Their use is unknown. DPI, power, button and macro reports work (**tested**).
+Both belong to service `0xfee0`, which also has `0xfee1` (read, only a
+counter), `0xfee2` (write without response) and `0xfee5` (indicate). The use of the last
+two is unknown. DPI, power, button and macro reports work (**tested**).
 The mouse's Bluetooth HID descriptor has no Feature Reports, so hidraw cannot
 configure it.
 
