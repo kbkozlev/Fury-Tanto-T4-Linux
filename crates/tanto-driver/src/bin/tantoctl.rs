@@ -11,6 +11,7 @@ tantoctl profile main [FILE.json]
 tantoctl profile import FILE.pro FILE.json
 tantoctl profile export FILE.json FILE.pro
 tantoctl profile preview FILE.json
+tantoctl profile read FILE.json --device DEVICE
 tantoctl profile apply FILE.json --device DEVICE --apply
 tantoctl polling RATE --dry-run
 tantoctl polling RATE --device DEVICE --apply
@@ -19,7 +20,7 @@ tantoctl dpi-stage STAGE FILE.json --device DEVICE --apply
 tantoctl watch-dpi --device DEVICE [SECONDS]
 
 DEVICE is the /dev/hidrawN node shown by tantoctl info, or bluetooth.
-The polling rate cannot be set over Bluetooth.
+The polling rate cannot be set over Bluetooth, and settings cannot be read.
 Changing the DPI stage sends all DPI settings of FILE.json, because the mouse
 takes them only together. Use the profile that is on the mouse.";
 
@@ -59,6 +60,14 @@ fn run(args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
             let profile = prepare_file(path)?;
             for report in profile.reports() {
                 print_report(report);
+            }
+        }
+        ["profile", "read", path, "--device", node] => {
+            let settings = select(node)?.read_settings()?;
+            settings.profile().save(Path::new(path))?;
+            println!("Saved the settings of the mouse to {path}.");
+            if settings.plays_macro() {
+                println!("A button plays a macro. The steps of macros are not read.");
             }
         }
         ["profile", "apply", path, "--device", node, "--apply"] => {

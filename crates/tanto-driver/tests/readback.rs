@@ -1,0 +1,155 @@
+use tanto_driver::profile::{CUSTOM_SHORTCUT, MACRO, Macro, MacroEvent, Profile, TEMPORARY_DPI};
+use tanto_driver::profile::{DpiStage, Shortcut};
+use tanto_driver::protocol::{PreparedProfile, Report};
+use tanto_driver::readback::{MouseSettings, access_granted, access_request};
+
+/// What a real mouse returned: first over the receiver, then over the cable.
+const RECEIVER: [&str; 4] = [
+    "043a0100017f00001225384b70a98d0000000000000001 00 03ff000000ff000000ff00ffffffff00ff00ffffffffffffff0111d6",
+    "0511010033c80000ff3c04023a",
+    "060b0101fe00000000",
+    "083d0102000003000004 00000d00003c00000d00000100000100003c00000100000100000100000100000100000100000100000a000009000000b7",
+];
+const CABLE_LENGTHS: [u8; 4] = [0x38, 0x0f, 0x09, 0x3b];
+
+fn from_hex(text: &str) -> Vec<u8> {
+    let digits: Vec<_> = text.chars().filter(|digit| *digit != ' ').collect();
+    digits
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(&pair.iter().collect::<String>(), 16).unwrap())
+        .collect()
+}
+
+fn mouse_reports() -> Vec<Vec<u8>> {
+    RECEIVER.map(from_hex).to_vec()
+}
+
+fn written(profile: &Profile) -> Vec<Vec<u8>> {
+    let prepared = PreparedProfile::new(profile).unwrap();
+    let reports = prepared.reports().iter();
+    reports
+        .filter(|report| !matches!(report, Report::Macro(_)))
+        .map(|report| report.bytes().to_vec())
+        .collect()
+}
+
+#[test]
+fn decodes_what_a_real_mouse_returned() {
+    let mut reports = mouse_reports();
+    let settings = MouseSettings::decode(&reports).unwrap();
+    let mut expected = Profile::main();
+    expected.active_stage = Some(3);
+    expected.advanced.sleep_seconds = Some(1800);
+    expected.advanced.hibernation_minutes = Some(60);
+    assert_eq!(settings.profile(), &expected);
+    assert!(!settings.plays_macro());
+
+    for (report, length) in reports.iter_mut().zip(CABLE_LENGTHS) {
+        report[1] = length;
+    }
+    assert_eq!(MouseSettings::decode(&reports).unwrap(), settings);
+}
+
+#[test]
+fn rejects_reports_that_are_damaged_or_unknown() {
+    for index in 0..4 {
+        let mut reports = mouse_reports();
+        reports[index][3] ^= 0x40;
+        assert!(MouseSettings::decode(&reports).is_err(), "report {index}");
+        let mut reports = mouse_reports();
+        reports[index].pop();
+        assert!(MouseSettings::decode(&reports).is_err(), "report {index}");
+    }
+    assert!(MouseSettings::decode(&mouse_reports()[..3]).is_err());
+
+    // Valid checksums, but values that the driver does not know.
+    for (report, byte, value) in [(0, 8, 0x07), (0, 16, 2), (0, 24, 9), (3, 3, 0x77)] {
+        let mut reports = mouse_reports();
+        let data = &mut reports[report];
+        data[byte] = value;
+        let end = data.len() - 2;
+        let sum: u16 = data[3..end].iter().map(|&byte| u16::from(byte)).sum();
+        data[end..].copy_from_slice(&sum.to_be_bytes());
+        assert!(MouseSettings::decode(&reports).is_err(), "byte {byte}");
+    }
+}
+
+#[test]
+fn every_dpi_value_survives_a_round_trip() {
+    for dpi in (50..=10_000)
+        .step_by(50)
+        .chain((10_100..=12_000).step_by(100))
+    {
+        let mut profile = Profile::main();
+        profile.stages[2].dpi = Some(dpi);
+        let settings = MouseSettings::decode(&written(&profile)).unwrap();
+        assert_eq!(settings.profile(), &profile);
+    }
+}
+
+#[test]
+fn finds_the_profile_that_is_on_the_mouse() {
+    let mut profile = Profile::main();
+    profile.stages[4] = DpiStage {
+        dpi: Some(10_100),
+        enabled: false,
+    };
+    profile.polling_hz = Some(250);
+    profile.advanced.angle_snapping = Some(true);
+    profile.other_actions[2] = Some(CUSTOM_SHORTCUT);
+    profile.shortcuts[2] = Some(Shortcut {
+        modifiers: 5,
+        key: 0x11,
+    });
+    profile.other_actions[3] = Some(TEMPORARY_DPI);
+    profile.temporary_dpi[3] = Some(400);
+    let settings = MouseSettings::decode(&written(&profile)).unwrap();
+    assert_eq!(settings.profile(), &profile);
+    assert!(settings.matches(&profile));
+    assert!(!settings.matches(&Profile::main()));
+
+    // The stage in use changes without the app, so it does not count.
+    profile.active_stage = Some(6);
+    assert!(settings.matches(&profile));
+    profile.temporary_dpi[3] = Some(450);
+    assert!(!settings.matches(&profile));
+
+    // Unset values are written as those of Main.
+    let main = MouseSettings::decode(&written(&Profile::main())).unwrap();
+    assert!(main.matches(&Profile::default()));
+}
+
+#[test]
+fn names_no_macro_but_still_finds_its_profile() {
+    let mut profile = Profile::main();
+    profile.macros = vec![Macro {
+        name: "Copy".into(),
+        events: [true, false]
+            .map(|pressed| MacroEvent {
+                code: 0x06,
+                pressed,
+                delay_ms: 10,
+            })
+            .to_vec(),
+    }];
+    profile.forward_action = Some(MACRO);
+    profile.macro_bindings[4] = Some("Copy".into());
+    let settings = MouseSettings::decode(&written(&profile)).unwrap();
+    assert!(settings.plays_macro() && settings.matches(&profile));
+    assert_eq!(settings.profile().forward_action, Some(MACRO));
+    assert_eq!(settings.profile().macro_bindings[4], None);
+    // Sending it would replace the macro with nothing, so it must be chosen first.
+    assert!(PreparedProfile::new(settings.profile()).is_err());
+}
+
+#[test]
+fn asks_only_for_the_settings_reports() {
+    assert_eq!(access_request(0x04), Some([0xa0, 4, 0x38, 0, 1, 0, 0, 0]));
+    let allowed: Vec<_> = (0..=255)
+        .filter(|id| access_request(*id).is_some())
+        .collect();
+    assert_eq!(allowed, [0x04, 0x05, 0x06, 0x08]);
+    assert!(access_granted(&[0xa0, 1, 0, 0, 0, 0, 0, 0]));
+    assert!(!access_granted(&[0xa0, 0]));
+    assert!(!access_granted(&[]));
+}

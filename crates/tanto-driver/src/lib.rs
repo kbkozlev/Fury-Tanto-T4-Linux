@@ -2,6 +2,7 @@
 //! The profile and protocol modules do not access the operating system.
 pub mod profile;
 pub mod protocol;
+pub mod readback;
 mod templates;
 
 #[cfg(all(feature = "linux", target_os = "linux"))]

@@ -17,6 +17,7 @@ The macro manager, where macros are built from steps, recorded or pasted as code
 
 - Seven DPI stages from 50 to 12,000 DPI, with the mouse's current stage shown live
 - Battery level and charging state, over USB, the 2.4 GHz receiver and Bluetooth
+- Shows the settings stored in the mouse, over USB and the receiver
 - Button assignments: clicks, repeated click, temporary DPI, scrolling, media keys,
   ready-made and custom shortcuts
 - Macros that the mouse stores and plays itself

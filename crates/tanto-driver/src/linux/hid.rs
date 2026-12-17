@@ -2,6 +2,9 @@ use crate::protocol::{
     LIMITED_RECEIVER_FEATURE_LENGTHS, MACRO_PART_LENGTH, MACRO_REPORT, PreparedProfile, Report,
     Updates, WIRED_FEATURE_LENGTHS, decode_wired_dpi_stage, decode_write_receipt,
 };
+use crate::readback::{
+    ACCESS_LENGTH, ACCESS_REPORT, MouseSettings, access_granted, access_request,
+};
 use nix::fcntl::{Flock, FlockArg};
 use nix::libc;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
@@ -58,6 +61,7 @@ struct Target {
     major_minor: String,
     full_profile: bool,
     macros: bool,
+    readable: bool,
 }
 
 impl UsbDevice {
@@ -83,6 +87,10 @@ impl UsbDevice {
             let mut layout = target.feature_layout().iter();
             layout.any(|(id, _)| *id == report_id) || report_id == MACRO_REPORT && target.macros
         })
+    }
+
+    pub(super) fn supports_reading(&self) -> bool {
+        self.target.as_ref().is_some_and(|target| target.readable)
     }
 
     fn configuration_target(&self) -> io::Result<&Target> {
@@ -173,6 +181,7 @@ fn discover_at(sys: &Path, dev: &Path) -> io::Result<Vec<UsbDevice>> {
             major_minor,
             full_profile,
             macros: lengths.get(&MACRO_REPORT) == Some(&MACRO_PART_LENGTH),
+            readable: full_profile && lengths.get(&ACCESS_REPORT) == Some(&ACCESS_LENGTH),
         });
     }
     for usb in ambiguous {
@@ -485,6 +494,78 @@ fn set_feature(file: &File, report: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+const ACCESS_ATTEMPTS: usize = 10;
+const ACCESS_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Read the settings stored in the mouse. It answers only after a request for access,
+/// and only once for each request. Nothing is changed in the mouse.
+pub(super) fn read_settings(device: &UsbDevice) -> Result<MouseSettings, String> {
+    if !device.supports_reading() {
+        return Err("This connection can’t read the settings of the mouse.".into());
+    }
+    let reports = read_reports(device).map_err(|error| match error.raw_os_error() {
+        Some(libc::ETIMEDOUT) => "The mouse did not answer. Move it to wake it.".to_owned(),
+        Some(libc::EWOULDBLOCK) => "Another program is using the mouse.".to_owned(),
+        _ => error.to_string(),
+    })?;
+    MouseSettings::decode(&reports)
+}
+
+fn read_reports(device: &UsbDevice) -> io::Result<Vec<Vec<u8>>> {
+    let file = device.configuration_target()?.open(device.mode, true)?;
+    let file = Flock::lock(file, FlockArg::LockExclusiveNonblock).map_err(|(_, error)| error)?;
+    read_each(&WIRED_FEATURE_LENGTHS, |request| match request {
+        Transfer::Send(bytes) => {
+            set_feature(&file, bytes)?;
+            std::thread::sleep(ACCESS_INTERVAL);
+            Ok(Vec::new())
+        }
+        Transfer::Get(id, length) => get_feature(&file, id, length),
+    })
+}
+
+enum Transfer<'a> {
+    Send(&'a [u8]),
+    Get(u8, usize),
+}
+
+fn read_each(
+    reports: &[(u8, usize)],
+    mut transfer: impl FnMut(Transfer) -> io::Result<Vec<u8>>,
+) -> io::Result<Vec<Vec<u8>>> {
+    let mut read = Vec::new();
+    for &(id, length) in reports {
+        let request = access_request(id).ok_or(io::ErrorKind::Unsupported)?;
+        let mut granted = false;
+        for _ in 0..ACCESS_ATTEMPTS {
+            transfer(Transfer::Send(&request))?;
+            granted = access_granted(&transfer(Transfer::Get(ACCESS_REPORT, ACCESS_LENGTH))?);
+            if granted {
+                break;
+            }
+        }
+        // Without access the request below would only time out.
+        if !granted {
+            return Err(io::Error::from_raw_os_error(libc::ETIMEDOUT));
+        }
+        read.push(transfer(Transfer::Get(id, length))?);
+    }
+    Ok(read)
+}
+
+fn get_feature(file: &File, report_id: u8, length: usize) -> io::Result<Vec<u8>> {
+    let mut buffer = vec![0; length];
+    buffer[0] = report_id;
+    let request = nix::request_code_readwrite!(b'H', 0x07, length);
+    // HIDIOCGFEATURE fills a buffer of exactly the encoded length.
+    let result = unsafe { libc::ioctl(file.as_raw_fd(), request as _, buffer.as_mut_ptr()) };
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    buffer.truncate(result as usize);
+    Ok(buffer)
+}
+
 fn discard_queued_input(file: &mut File) -> io::Result<()> {
     let mut buffer = [0; 64];
     // A hidraw fd gets its own copy of input; this cannot consume GUI DPI events.
@@ -715,6 +796,7 @@ mod tests {
         let mut full_descriptor = limited_descriptor.to_vec();
         full_descriptor.extend([0x85, 5, 0x95, 12, 0xb1, 0]);
         full_descriptor.extend([0x85, 9, 0x95, 63, 0xb1, 0]);
+        full_descriptor.extend([0x85, 0xa0, 0x95, 7, 0xb1, 0]);
         let rate_only = [0x75, 8, 0x85, 6, 0x95, 8, 0xb1, 0];
 
         for (port, product, descriptor) in [
@@ -759,6 +841,8 @@ mod tests {
         assert!(!devices[2].supports_full_profile());
         assert!(devices[1].supports_report(MACRO_REPORT));
         assert!(!devices[2].supports_report(MACRO_REPORT));
+        assert!(devices[0].supports_reading() && devices[1].supports_reading());
+        assert!(!devices[2].supports_reading());
         assert!(!devices[3].supports_configuration());
         assert!(devices[3].configuration_target().is_err());
 
@@ -780,6 +864,51 @@ mod tests {
         with_profile_reports(&devices[2], &prepared, |reports| {
             assert_eq!(reports, &prepared.limited_receiver_reports());
         });
+    }
+
+    #[test]
+    fn reads_each_report_only_after_access_is_granted() {
+        let run = |refusals: usize| {
+            let mut refusals = refusals;
+            let mut log = Vec::new();
+            let result = read_each(&WIRED_FEATURE_LENGTHS, |transfer| match transfer {
+                Transfer::Send(bytes) => {
+                    log.push(bytes[..3].to_vec());
+                    Ok(Vec::new())
+                }
+                Transfer::Get(ACCESS_REPORT, 8) => {
+                    let refused = refusals > 0;
+                    refusals = refusals.saturating_sub(1);
+                    Ok(vec![ACCESS_REPORT, u8::from(!refused)])
+                }
+                Transfer::Get(id, length) => {
+                    log.push(vec![id]);
+                    Ok(vec![id; length])
+                }
+            });
+            (result, log)
+        };
+        let (reports, log) = run(1);
+        let lengths: Vec<_> = reports.unwrap().iter().map(Vec::len).collect();
+        assert_eq!(lengths, [52, 13, 9, 59]);
+        assert_eq!(
+            log,
+            [
+                &[0xa0, 4, 0x38][..],
+                &[0xa0, 4, 0x38],
+                &[4],
+                &[0xa0, 5, 0x0f],
+                &[5],
+                &[0xa0, 6, 9],
+                &[6],
+                &[0xa0, 8, 0x3b],
+                &[8],
+            ]
+        );
+        // A mouse that never grants access is not read.
+        let (reports, log) = run(usize::MAX);
+        assert_eq!(reports.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(log, vec![vec![0xa0, 4, 0x38]; ACCESS_ATTEMPTS]);
     }
 
     #[test]

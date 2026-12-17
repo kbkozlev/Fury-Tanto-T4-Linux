@@ -5,6 +5,7 @@ mod watch;
 
 use crate::profile::Profile;
 use crate::protocol::{PreparedProfile, Report, Updates, dpi_stage_report, polling_report};
+use crate::readback::MouseSettings;
 use std::io;
 use std::time::Duration;
 
@@ -38,6 +39,24 @@ impl Device {
             // The mouse confirms it over Bluetooth, but its rate stays at about 133 Hz.
             Self::Bluetooth(device) => {
                 device.supports_configuration() && report_id != POLLING_REPORT
+            }
+        }
+    }
+
+    /// Over Bluetooth, the mouse does not answer any known request for its settings.
+    pub fn supports_reading(&self) -> bool {
+        match self {
+            Self::Usb(device) => device.supports_reading(),
+            Self::Bluetooth(_) => false,
+        }
+    }
+
+    /// Read the settings stored in the mouse.
+    pub fn read_settings(&self) -> Result<MouseSettings, String> {
+        match self {
+            Self::Usb(device) => hid::read_settings(device),
+            Self::Bluetooth(_) => {
+                Err("The settings of the mouse can’t be read over Bluetooth.".into())
             }
         }
     }
