@@ -23,7 +23,17 @@ The Windows app was studied without running it, from the
 | 2.4 GHz receiver | `1d57:3006` | Feature Reports on interface 2 |
 | Bluetooth | `045e:0040` | GATT characteristic `0xfee3` |
 
-No way to read the stored settings back has been found yet.
+### Reading the settings back
+
+No way has been found yet.
+
+- The Windows app never does it. Its USB library has a function for it, `GetFeature`,
+  which the app does not call, and it has no function to read a Bluetooth value.
+- Over the receiver, the mouse's interface 2 lists its settings as Feature Reports,
+  which can normally be read. The receiver does not answer: every request timed out
+  after 5 seconds (**tested** with all listed reports except `0xa0`). The mouse kept
+  working.
+- The cable and Bluetooth characteristic `0xfee1` have not been tried.
 
 ## Settings reports
 
