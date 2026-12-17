@@ -1,0 +1,9 @@
+#!/bin/sh
+# Store the QML files as byte code only. The C++ code that Qt makes from them by default
+# uses private functions of Qt, which would tie a package to exactly one Qt version.
+tool=$(qmake6 -query QT_HOST_LIBEXECS)/qmlcachegen
+# Newer Qt versions would still add a check for the C++ code that is not there.
+if "$tool" --help | grep -q -- --no-aot-validation; then
+    set -- --no-aot-validation "$@"
+fi
+exec "$tool" --only-bytecode "$@"

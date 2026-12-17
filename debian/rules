@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 
-export QMAKE = qmake6
+export QMAKE = $(CURDIR)/packaging/qt-tools/qmake
 
 %:
 	dh $@

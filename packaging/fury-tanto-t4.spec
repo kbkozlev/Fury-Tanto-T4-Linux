@@ -33,14 +33,14 @@ report layout. Bluetooth supports all settings except the polling rate.
 %autosetup -n Fury-Tanto-T4-Linux-%{version}
 
 %build
-export QMAKE=%{_bindir}/qmake6
+export QMAKE="$PWD/packaging/qt-tools/qmake"
 cargo build --locked --release --workspace
 
 %install
 packaging/install-files.sh target/release %{buildroot}
 
 %check
-export QMAKE=%{_bindir}/qmake6
+export QMAKE="$PWD/packaging/qt-tools/qmake"
 cargo test --locked --workspace
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
 appstreamcli validate --no-net %{buildroot}%{_metainfodir}/io.github.kbkozlev.FuryTantoT4.metainfo.xml
