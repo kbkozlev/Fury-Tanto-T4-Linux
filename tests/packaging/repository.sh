@@ -1,11 +1,13 @@
 #!/bin/sh
 # Build the package repository with a throwaway key, find the app in the data for
 # software centers, install an old version with dnf and apt, publish the new version
-# and upgrade. Needs Podman.
+# and upgrade. openSUSE and Arch Linux have no old version, so they install the new one.
+# Needs Podman.
 #
 #   tests/packaging/repository.sh OLD_PACKAGES_DIR NEW_PACKAGES_DIR
 #
-# Each directory holds one .rpm and one .deb. The new version must be higher.
+# Each directory holds one .rpm and one .deb, and the new one also a .pkg.tar.zst. The
+# new version must be higher.
 set -eu
 
 [ $# -eq 2 ] || { echo "Usage: $0 OLD_PACKAGES_DIR NEW_PACKAGES_DIR" >&2; exit 2; }
@@ -37,27 +39,34 @@ server() {
 }
 server "apt-get update -qq
     apt-get -yqq install --no-install-recommends appstream-compose \
-        apt-utils ca-certificates createrepo-c gnupg librsvg2-common python3-minimal python3 rpm
+        apt-utils ca-certificates createrepo-c gnupg libarchive-tools librsvg2-common \
+        makepkg pacman-package-manager python3-minimal python3 rpm zstd
     mkdir -m 700 /root/key
     gpg --batch --passphrase '' --quick-generate-key 'Repository test' rsa3072 sign never"
 podman exec --detach "$pod-server" python3 -m http.server --directory /work/www 8000
 
 publish() {
-    cp "$1"/*.rpm "$1"/*.deb "$work/packages/"
+    cp "$1"/* "$work/packages/"
     server "rm -rf /work/www/* /work/site
         /source/packaging/build-repository.sh /work/packages /work/site http://localhost:8000
         cp -r /work/site/. /work/www/"
 }
 
-# Each distribution installs the old version, waits for the new one and upgrades.
+on() {
+    podman exec --env DEBIAN_FRONTEND=noninteractive "$pod-$1" sh -euc "$2"
+}
+# The first script runs on Fedora, the second on Debian and on Ubuntu.
 client() {
-    step=$1
-    podman exec --env DEBIAN_FRONTEND=noninteractive "$pod-fedora" sh -euc "$2"
-    podman exec --env DEBIAN_FRONTEND=noninteractive "$pod-debian" sh -euc "$3"
-    echo "== $step: passed"
+    on fedora "$2"
+    on debian "$3"
+    on ubuntu "$3"
+    echo "== $1: passed"
 }
 run --detach --name "$pod-fedora" "registry.fedoraproject.org/fedora:$fedora" sleep infinity > /dev/null
 run --detach --name "$pod-debian" docker.io/library/debian:13 sleep infinity > /dev/null
+run --detach --name "$pod-ubuntu" docker.io/library/ubuntu:26.04 sleep infinity > /dev/null
+run --detach --name "$pod-opensuse" registry.opensuse.org/opensuse/tumbleweed:latest sleep infinity > /dev/null
+run --detach --name "$pod-arch" docker.io/library/archlinux:latest sleep infinity > /dev/null
 
 publish "$old"
 # Software centers read this data. The app is not installed yet.
@@ -99,6 +108,23 @@ client "Upgrade to $new_version" "
     test \"\$(tantoctl --version)\" = 'tantoctl $new_version'
 "
 
+on opensuse "
+    zypper --non-interactive addrepo http://localhost:8000/fury-tanto-t4-opensuse.repo
+    zypper --non-interactive --gpg-auto-import-keys install --no-recommends fury-tanto-t4
+    test \"\$(tantoctl --version)\" = 'tantoctl $new_version'
+"
+on arch "
+    curl -sSO http://localhost:8000/fury-tanto-t4.asc
+    pacman-key --init
+    pacman-key --populate archlinux
+    pacman-key --add fury-tanto-t4.asc
+    pacman-key --lsign-key \$(gpg --show-keys --with-colons fury-tanto-t4.asc | sed -n 's/^fpr:*\\([0-9A-F]*\\):/\\1/p')
+    printf '\\n[fury-tanto-t4]\\nServer = http://localhost:8000/arch/\$arch\\n' >> /etc/pacman.conf
+    pacman -Syu --noconfirm fury-tanto-t4
+    test \"\$(tantoctl --version)\" = 'tantoctl $new_version'
+"
+echo "== Install $new_version on openSUSE and Arch Linux: passed"
+
 # A repository signed with another key must be refused.
 server "rm -rf /root/key
     mkdir -m 700 /root/key
@@ -110,3 +136,10 @@ client "Refuse another signing key" "
 " "
     if apt-get update -o APT::Update::Error-Mode=any; then exit 1; fi
 "
+on opensuse "
+    if zypper --non-interactive refresh --force fury-tanto-t4; then exit 1; fi
+"
+on arch "
+    if pacman -Syy --noconfirm; then exit 1; fi
+"
+echo "== Refuse another signing key on openSUSE and Arch Linux: passed"

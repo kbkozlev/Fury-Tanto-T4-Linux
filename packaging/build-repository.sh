@@ -1,15 +1,16 @@
 #!/bin/sh
-# Build a signed APT and DNF repository from finished packages.
+# Build signed package repositories for APT, DNF, Zypper and pacman from finished packages.
 #
 #   packaging/build-repository.sh PACKAGES_DIR SITE_DIR BASE_URL
 #
 # Run on Debian 13 with appstream-compose, apt-utils, createrepo-c, gnupg,
-# librsvg2-common and rpm installed, and with exactly one secret key in the GnuPG
-# keyring. SITE_DIR must not exist yet. Needs the internet for the screenshots.
+# libarchive-tools, librsvg2-common, makepkg, pacman-package-manager, rpm and zstd
+# installed, and with exactly one secret key in the GnuPG keyring. SITE_DIR must not
+# exist yet. Needs the internet for the screenshots.
 set -eu
 
 if [ $# -ne 3 ]; then
-    sed -n '2,8s/^# \{0,1\}//p' "$0" >&2
+    sed -n '2,9s/^# \{0,1\}//p' "$0" >&2
     exit 2
 fi
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -46,7 +47,7 @@ gzip -dc "$work/data/$name.xml.gz" |
     > "$work/appstream.xml"
 grep -q "<pkgname>$name</pkgname>" "$work/appstream.xml"
 
-# APT
+# APT. Debian and Ubuntu share the package, so both use the same suite.
 pool=deb/pool/main
 index=deb/dists/$suite/main/binary-amd64
 dep11=$site/deb/dists/$suite/main/dep11
@@ -101,8 +102,12 @@ for package in "$packages"/"$name"-*.x86_64.rpm; do
     mkdir -p "$site/rpm/fedora/$fedora/x86_64"
     cp "$package" "$site/rpm/fedora/$fedora/x86_64/"
 done
+# openSUSE uses the package of the newest Fedora release.
+newest=$(cd "$packages" && printf '%s\n' "$name"-*.x86_64.rpm | sort -V | tail -n 1)
+mkdir -p "$site/rpm/opensuse/tumbleweed/x86_64"
+cp "$packages/$newest" "$site/rpm/opensuse/tumbleweed/x86_64/"
 tar -cf "$work/icons.tar" -C "$work/icons" .
-for repository in "$site"/rpm/fedora/*/x86_64; do
+for repository in "$site"/rpm/fedora/*/x86_64 "$site"/rpm/opensuse/tumbleweed/x86_64; do
     rpmsign --define "_gpg_name $key" --addsign "$repository"/*.rpm
     createrepo_c --quiet "$repository"
     modifyrepo_c --mdtype=appstream "$work/appstream.xml" "$repository/repodata"
@@ -120,6 +125,27 @@ repo_gpgcheck=1
 gpgkey=$url/$name.asc
 skip_if_unavailable=1
 EOF
+cat > "$site/$name-opensuse.repo" <<EOF
+[$name]
+name=Fury Tanto T4
+baseurl=$url/rpm/opensuse/tumbleweed/x86_64
+enabled=1
+autorefresh=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=$url/$name.asc
+EOF
+
+# pacman. Versions up to 1.7.0 have no Arch package.
+arch=$site/arch/x86_64
+mkdir -p "$arch"
+for package in "$packages"/"$name"-*-x86_64.pkg.tar.zst; do
+    [ -e "$package" ] || continue
+    cp "$package" "$arch/"
+    package=$arch/${package##*/}
+    gpg --batch --local-user "$key" --detach-sign "$package"
+    repo-add --quiet --sign --key "$key" "$arch/$name.db.tar.gz" "$package"
+done
 
 fingerprint=$(printf '%s' "$key" | sed 's/..../& /g; s/ $//')
 cat > "$site/index.html" <<EOF
@@ -137,10 +163,19 @@ pre { overflow-x: auto; padding: .75rem; border: 1px solid #8888 }
 <h2>Fedora</h2>
 <pre>sudo dnf config-manager addrepo --from-repofile=$url/$name.repo
 sudo dnf install $name</pre>
-<h2>Debian 13</h2>
+<h2>Debian 13 and Ubuntu 26.04</h2>
 <pre>sudo wget -O /etc/apt/sources.list.d/$name.sources $url/$name.sources
 sudo apt update
 sudo apt install $name</pre>
+<h2>openSUSE Tumbleweed</h2>
+<pre>sudo zypper addrepo $url/$name-opensuse.repo
+sudo zypper install $name</pre>
+<h2>Arch Linux</h2>
+<pre>curl -O $url/$name.asc
+sudo pacman-key --add $name.asc
+sudo pacman-key --lsign-key $key
+printf '\n[$name]\nServer = $url/arch/\$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu $name</pre>
 <p>Signing key fingerprint: <code>$fingerprint</code></p>
 </html>
 EOF

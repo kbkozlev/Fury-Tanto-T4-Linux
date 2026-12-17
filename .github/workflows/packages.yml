@@ -1,7 +1,7 @@
 name: Packages
 
 # Runs for releases only: pushing a version tag such as v1.2.0 builds and tests
-# both packages, then creates a draft GitHub release with them attached.
+# the packages, then creates a draft GitHub release with them attached.
 # A manual run builds the packages without creating a release.
 on:
   push:
@@ -35,6 +35,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          sha256sum -- *.rpm *.deb > SHA256SUMS
+          sha256sum -- *.rpm *.deb *.pkg.tar.zst > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
-            --title "Fury Tanto T4 Linux $GITHUB_REF_NAME" -- *.rpm *.deb SHA256SUMS
+            --title "Fury Tanto T4 Linux $GITHUB_REF_NAME" -- *.rpm *.deb *.pkg.tar.zst SHA256SUMS

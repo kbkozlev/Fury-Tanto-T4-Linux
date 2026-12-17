@@ -1,6 +1,6 @@
 #!/bin/sh
-# Set the version in Cargo, the Fedora spec, the Debian changelog and the page for
-# software centers. The changes are read from standard input, one per line:
+# Set the version in Cargo, the Fedora spec, the Debian changelog, the Arch recipe and the
+# page for software centers. The changes are read from standard input, one per line:
 #
 #   packaging/set-version.sh 1.3.0 < changes.txt
 set -eu
@@ -33,6 +33,7 @@ spec=packaging/fury-tanto-t4.spec
 } > "$work/spec"
 sed -i -e "s/^\(Version:[[:space:]]*\).*/\1$version/" -e 's/^\(Release:[[:space:]]*\)[0-9]*/\11/' \
     -e "/^%changelog/r $work/spec" "$spec"
+sed -i -e "s/^pkgver=.*/pkgver=$version/" -e 's/^pkgrel=.*/pkgrel=1/' packaging/arch/PKGBUILD
 
 {
     printf 'fury-tanto-t4 (%s) trixie; urgency=medium\n\n' "$version"

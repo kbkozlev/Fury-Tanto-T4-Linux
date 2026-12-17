@@ -2,13 +2,21 @@
 
 ## Build the packages
 
-The [Fedora spec](../packaging/fury-tanto-t4.spec) and [Debian rules](../debian/rules)
-build the same GUI, CLI, desktop launcher, page for software centers and udev rule. The
+The [Fedora spec](../packaging/fury-tanto-t4.spec), [Debian rules](../debian/rules) and
+[Arch recipe](../packaging/arch/PKGBUILD) build the same GUI, CLI, desktop launcher, page for software centers and udev rule. The
 [Packages workflow](../.github/workflows/packages.yml) builds, tests and installs
-both packages when a version tag is pushed. It can also be started manually from
+the packages when a version tag is pushed. It can also be started manually from
 the Actions tab, which builds the packages without creating a release.
 
-To build locally, install the build dependencies first. Both scripts package the
+There is no separate package for two distributions, but the workflow tests them:
+
+- Ubuntu 26.04 uses the Debian package.
+- openSUSE Tumbleweed uses the Fedora package. Its requirements name the packages of both.
+
+This works because the app uses no private functions of Qt, which change with every Qt
+version. [qt-tools](../packaging/qt-tools) takes care of that during the build.
+
+To build locally, install the build dependencies first. The scripts package the
 last commit, not uncommitted changes, and write to `dist/`:
 
 ```sh
@@ -20,6 +28,9 @@ packaging/build-rpm.sh
 # Debian 13
 sudo apt build-dep ./
 packaging/build-deb.sh
+
+# Arch Linux, as a normal user, with the packages named in packaging/arch/PKGBUILD
+packaging/build-arch.sh
 ```
 
 ## Release a version
@@ -38,14 +49,14 @@ packaging/build-deb.sh
    too, from `master`, so keep their names.
 3. Commit, open a pull request and merge it.
 4. Push the tag from `master`, such as `v1.3.0`. The workflow creates a draft
-   release with both packages and their checksums. Review it and publish it on
+   release with the packages and their checksums. Review it and publish it on
    GitHub. That also updates the package repository.
 
 ## Package repository
 
 The [Package repository workflow](../.github/workflows/package-repository.yml)
-collects the packages of all published releases, signs them and publishes APT and
-DNF repositories on GitHub Pages. Publishing a release starts it. It can also be
+collects the packages of all published releases, signs them and publishes repositories
+for APT, DNF, Zypper and pacman on GitHub Pages. Publishing a release starts it. It can also be
 run by hand from the Actions tab. Pre-releases and drafts are left out.
 
 The repositories also describe the app for Discover and GNOME Software, so it can
