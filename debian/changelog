@@ -1,3 +1,18 @@
+fury-tanto-t4 (1.7.0) trixie; urgency=medium
+
+  * Undo and redo changes, with buttons or Ctrl+Z and Ctrl+Shift+Z.
+  * Save with Ctrl+S and open a profile with Ctrl+O.
+  * Ask before the first change over Bluetooth, where the settings of the mouse cannot be read.
+  * Say when there is no access to the mouse, and how to get it.
+  * Use the file dialogs of the desktop instead of those of KDE.
+  * Suggest the name of the profile or macro when exporting it.
+  * Keep the window still when messages and the battery level appear.
+  * Explain wrong numbers and files in tantoctl, and do not crash when its output is cut off.
+  * Simpler user guide with troubleshooting, a guide and a manual page for tantoctl, and complete protocol notes.
+  * Describe the app in software centers.
+
+ -- Tanto Linux contributors <4295152+kbkozlev@users.noreply.github.com>  Thu, 17 Dec 2026 20:55:06 +0200
+
 fury-tanto-t4 (1.6.0) trixie; urgency=medium
 
   * Show the settings and macros stored in the mouse, over USB and the receiver.
