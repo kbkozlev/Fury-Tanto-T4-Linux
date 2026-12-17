@@ -69,8 +69,19 @@ Dialog {
             }
         }
         Label {
+            objectName: "aboutLicense"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.StyledText
+            linkColor: Theme.highlight
             color: Theme.midlight
-            text: "MIT license"
+            text: "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU GPL</a> version 3 or later · No warranty"
+            onLinkActivated: link => Qt.openUrlExternally(link)
+
+            HoverHandler {
+                enabled: parent.hoveredLink !== ""
+                cursorShape: Qt.PointingHandCursor
+            }
         }
         Button {
             id: closeAbout
