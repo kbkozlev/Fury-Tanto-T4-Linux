@@ -33,13 +33,18 @@ pub struct Dialog {
     pub name: String,
 }
 
-/// Show the dialog and wait for it. `None` means that the user cancelled.
-pub fn choose(dialog: &Dialog, start: &Path) -> Result<Option<PathBuf>, String> {
+/// Show the dialog in front of `window` and wait for it. `None` means that the user cancelled.
+pub fn choose(dialog: &Dialog, start: &Path, window: &str) -> Result<Option<PathBuf>, String> {
     let connection = Connection::session().map_err(|error| failed(&error))?;
-    ask(&connection, dialog, start)
+    ask(&connection, dialog, start, window)
 }
 
-fn ask(connection: &Connection, dialog: &Dialog, start: &Path) -> Result<Option<PathBuf>, String> {
+fn ask(
+    connection: &Connection,
+    dialog: &Dialog,
+    start: &Path,
+    window: &str,
+) -> Result<Option<PathBuf>, String> {
     // Listen first: the answer may come before the call returns.
     let messages = MessageIterator::from(connection);
     if connection.inner().is_bus() {
@@ -55,8 +60,7 @@ fn ask(connection: &Connection, dialog: &Dialog, start: &Path) -> Result<Option<
             PORTAL_PATH,
             Some(FILE_CHOOSER),
             method,
-            // The first value would be the window that the dialog belongs to.
-            &("", dialog.title, options(dialog, start)),
+            &(window, dialog.title, options(dialog, start)),
         )
         .and_then(|reply| reply.body().deserialize())
         .map_err(|error| failed(&error))?;
@@ -255,14 +259,14 @@ mod tests {
             let method = header.member().unwrap().to_string();
             let (window, title, options): (String, String, HashMap<String, OwnedValue>) =
                 call.body().deserialize().unwrap();
-            assert_eq!(window, "");
+            assert_eq!(window, "wayland:test");
             answer(&connection, &call);
             (method, title, options)
         });
         let connection = Builder::unix_stream(ours).p2p().build().unwrap();
         // A call that arrives before the portal listens would be lost.
         listening.recv().unwrap();
-        let result = ask(&connection, dialog, Path::new(start));
+        let result = ask(&connection, dialog, Path::new(start), "wayland:test");
         (result, portal.join().unwrap())
     }
 

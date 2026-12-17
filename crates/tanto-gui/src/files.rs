@@ -1,4 +1,5 @@
 use crate::portal::{self, Dialog, Mode};
+use crate::window::Window;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -86,10 +87,16 @@ impl Picker {
         }
     }
 
-    /// Show the file dialog of the desktop. `None` means that the user cancelled.
+    /// Show the file dialog of the desktop in front of `window`. `None` means that the user cancelled.
     /// `name` is the suggested name of the file without its ending, or empty.
-    pub fn pick(self, start: &Path, name: &str) -> Result<Option<PathBuf>, String> {
-        portal::choose(&self.dialog(name), start)
+    pub fn pick(
+        self,
+        window: &Window,
+        start: &Path,
+        name: &str,
+    ) -> Result<Option<PathBuf>, String> {
+        let window = window.export();
+        portal::choose(&self.dialog(name), start, &window.name)
     }
 
     fn dialog(self, name: &str) -> Dialog {

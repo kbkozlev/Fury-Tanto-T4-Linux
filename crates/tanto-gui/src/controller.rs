@@ -1,6 +1,7 @@
 use crate::backend::{Inventory, MouseMonitor, Target, WriteError, discover, watch};
 use crate::files::{Picker, mouse_settings, open_mouse_settings, trash_profile};
 use crate::library::ProfileLibrary;
+use crate::window::Window;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QUrl};
 use serde_json::json;
@@ -515,12 +516,13 @@ impl ffi::Editor {
         let Some(picker) = Picker::from_name(&kind.to_string()) else {
             return;
         };
+        let window = Window::current();
         let start = self.rust().library.picker_folder();
         let name = name.to_string();
         self.as_mut()
             .set_status(QString::from("Waiting for the file dialog…"));
         self.start_job(move || {
-            let result = picker.pick(&start, &name).and_then(|path| {
+            let result = picker.pick(&window, &start, &name).and_then(|path| {
                 path.map(|path| {
                     if matches!(picker, Picker::AddFolder) {
                         ProfileLibrary::find_profiles(&path)
