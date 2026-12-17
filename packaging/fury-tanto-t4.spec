@@ -53,9 +53,10 @@ fi
 
 %files
 %license LICENSE
-%doc README.md docs/user-guide.md
+%doc README.md docs/user-guide.md docs/tantoctl.md
 %{_bindir}/tanto-gui
 %{_bindir}/tantoctl
+%{_mandir}/man1/tantoctl.1*
 %{_datadir}/applications/io.github.kbkozlev.FuryTantoT4.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.kbkozlev.FuryTantoT4.svg
 %{_prefix}/lib/udev/rules.d/71-tanto-t4.rules

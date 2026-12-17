@@ -1,0 +1,157 @@
+.TH TANTOCTL 1 "" "Fury Tanto T4 Linux" "User Commands"
+.SH NAME
+tantoctl \- configure the Fury Tanto T4 Wireless mouse
+.SH SYNOPSIS
+.B tantoctl info
+.br
+.B tantoctl watch\-dpi \-\-device
+.I DEVICE
+.RI [ SECONDS ]
+.br
+.B tantoctl profile main
+.RI [ FILE.json ]
+.br
+.B tantoctl profile import
+.I FILE.pro FILE.json
+.br
+.B tantoctl profile export
+.I FILE.json FILE.pro
+.br
+.B tantoctl profile preview
+.I FILE.json
+.br
+.B tantoctl profile read
+.I FILE.json
+.B \-\-device
+.I DEVICE
+.br
+.B tantoctl profile apply
+.I FILE.json
+.B \-\-device
+.I DEVICE
+.B \-\-apply
+.br
+.B tantoctl polling
+.I RATE
+.B \-\-device
+.I DEVICE
+.B \-\-apply
+.br
+.B tantoctl polling
+.I RATE
+.B \-\-dry\-run
+.br
+.B tantoctl dpi\-stage
+.I STAGE FILE.json
+.B \-\-device
+.I DEVICE
+.B \-\-apply
+.br
+.B tantoctl dpi\-stage
+.I STAGE FILE.json
+.B \-\-dry\-run
+.br
+.B tantoctl \-\-help
+.br
+.B tantoctl \-\-version
+.SH DESCRIPTION
+.B tantoctl
+reads and changes the settings that are stored in the mouse, over the USB cable, the
+2.4 GHz receiver or Bluetooth, and converts profile files.
+Nothing is sent to the mouse without
+.BR \-\-apply .
+.PP
+Give the arguments in the order shown above.
+Existing files are replaced without asking.
+.SH COMMANDS
+.TP
+.B info
+List the connected mice, with the
+.I DEVICE
+of each.
+.TP
+.B watch\-dpi
+Print the DPI stage whenever it changes, for 30 seconds or for
+.IR SECONDS .
+.TP
+.B profile main
+Print the built\-in profile Main, or save it.
+.TP
+.B profile import
+Convert a profile of the Windows app v1.1.
+.TP
+.B profile export
+Convert a profile for the Windows app, and say what it cannot hold.
+.TP
+.B profile preview
+Check a profile and print the bytes that would be sent.
+.TP
+.B profile read
+Save the settings of the mouse as a profile.
+Not possible over Bluetooth.
+.TP
+.B profile apply
+Send all settings of a profile.
+Values that it leaves out become those of Main.
+Over Bluetooth, the polling rate is left out.
+.TP
+.B polling
+Set the polling rate.
+.I RATE
+is 125, 250, 500 or 1000.
+Not possible over Bluetooth.
+.TP
+.B dpi\-stage
+Switch to DPI stage 1 to 7.
+The mouse takes a stage only together with all DPI settings, so
+.I FILE.json
+should be the profile that is on the mouse.
+.SH OPTIONS
+.TP
+.BI \-\-device " DEVICE"
+.I /dev/hidrawN
+as shown by
+.BR "tantoctl info" ,
+or
+.BR bluetooth .
+The number can change when the mouse is reconnected.
+.TP
+.B \-\-apply
+Send the settings to the mouse.
+.TP
+.B \-\-dry\-run
+Only print the bytes that would be sent.
+.SH EXIT STATUS
+.TP
+.B 0
+The command worked. After
+.BR \-\-apply ,
+the mouse confirmed the settings.
+.TP
+.B 1
+It failed. The reason is printed to standard error.
+.SH EXAMPLES
+Save the settings of the mouse, and send them again later:
+.PP
+.nf
+.RS
+tantoctl info
+tantoctl profile read mouse.json \-\-device /dev/hidraw3
+tantoctl profile apply mouse.json \-\-device /dev/hidraw3 \-\-apply
+.RE
+.fi
+.PP
+Switch to DPI stage 1 over Bluetooth:
+.PP
+.nf
+.RS
+tantoctl dpi\-stage 1 mouse.json \-\-device bluetooth \-\-apply
+.RE
+.fi
+.SH SEE ALSO
+The format of profile files and more examples are in
+.I docs/tantoctl.md
+of the project:
+.br
+.UR https://github.com/kbkozlev/Fury\-Tanto\-T4\-Linux
+.UE

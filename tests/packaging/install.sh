@@ -23,6 +23,11 @@ tantoctl profile main /tmp/tanto-main.json
 tantoctl profile preview /tmp/tanto-main.json > /dev/null
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software tanto-gui --smoke-test
 test -f /usr/lib/udev/rules.d/71-tanto-t4.rules
+# Containers often leave out manuals, so ask the package itself.
+case $package in
+    *.rpm) rpm -ql fury-tanto-t4 ;;
+    *.deb) dpkg -L fury-tanto-t4 ;;
+esac | grep -x '/usr/share/man/man1/tantoctl\.1\.gz'
 test -f /usr/share/applications/io.github.kbkozlev.FuryTantoT4.desktop
 
 case $package in

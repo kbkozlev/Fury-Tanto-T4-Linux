@@ -148,7 +148,7 @@ if __name__ == "__main__":
     print(send(mouse, bytes.fromhex("05 0f 01 00 13 e8 00 00 ff 14 04 02 12")))
 ```
 
-The receipt is `03 10 50 00 05`.
+The receipt is `03 10 50 00 05`. This example was run on a mouse over the cable (**tested**).
 
 ### Over Bluetooth
 
