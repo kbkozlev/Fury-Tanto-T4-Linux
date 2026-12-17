@@ -60,7 +60,7 @@ pub fn discover_bluetooth() -> Result<Vec<BluetoothDevice>, String> {
     connect()
         .and_then(|connection| inventory(&connection))
         .map(|objects| find_devices(&objects))
-        .map_err(|_| "Bluetooth devices are unavailable: BlueZ did not answer.".into())
+        .map_err(|_| "Bluetooth is not available.".into())
 }
 
 fn connect() -> zbus::Result<Connection> {
@@ -217,9 +217,10 @@ pub(super) struct Session {
 
 impl Session {
     pub(super) fn open(device: &BluetoothDevice) -> io::Result<Self> {
-        let target = device.target.clone().ok_or_else(|| {
-            io::Error::other("The Bluetooth settings service was not found on this mouse.")
-        })?;
+        let target = device
+            .target
+            .clone()
+            .ok_or_else(|| io::Error::other("The mouse cannot be configured. Reconnect it."))?;
         let connection = connect().map_err(unavailable)?;
         // Object paths are reused after a reconnect, so check what is there now.
         let current = find_devices(&inventory(&connection).map_err(unavailable)?);
@@ -228,7 +229,7 @@ impl Session {
             .any(|found| found.target.as_ref() == Some(&target))
         {
             return Err(io::Error::other(
-                "The selected mouse changed or disconnected. Refresh and select it again.",
+                "The mouse was disconnected. Refresh and select it again.",
             ));
         }
         let rule = MatchRule::builder()
@@ -317,7 +318,7 @@ impl Session {
                 Some((id, 0)) if id == report_id => return Ok(()),
                 Some((id, status)) if id == report_id => {
                     return Err(io::Error::other(format!(
-                        "Device rejected the report (status {status:#04x})."
+                        "The mouse rejected it (status {status:#04x})."
                     )));
                 }
                 _ => {}
@@ -416,11 +417,11 @@ fn read_event(message: &Message, target: &Target) -> Option<Event> {
 
 fn unavailable(_: zbus::Error) -> io::Error {
     // The original text may contain a Bluetooth address.
-    io::Error::other("The Bluetooth connection to the mouse is not available.")
+    io::Error::other("The Bluetooth connection is not available.")
 }
 
 fn disconnected() -> io::Error {
-    io::Error::other("The mouse disconnected from Bluetooth. It may be asleep: move it to wake it.")
+    io::Error::other("The mouse is not connected. Move it to wake it.")
 }
 
 pub(super) fn apply_reports(

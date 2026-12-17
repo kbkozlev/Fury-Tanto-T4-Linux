@@ -10,7 +10,7 @@ use std::io;
 use std::time::Duration;
 
 pub use bluez::{BluetoothDevice, discover_bluetooth};
-pub use hid::{ApplyError, Confirmation, UsbDevice, UsbMode, discover_usb};
+pub use hid::{ApplyError, NOT_ANSWERING, UsbDevice, UsbMode, discover_usb};
 use hid::{RECEIPT_TIMEOUT, REPORT_INTERVAL, ReportFailure, UsbMonitor, no_receipt, send_reports};
 pub use watch::watch_devices;
 
@@ -55,50 +55,46 @@ impl Device {
     pub fn read_settings(&self) -> Result<MouseSettings, String> {
         match self {
             Self::Usb(device) => hid::read_settings(device),
-            Self::Bluetooth(_) => {
-                Err("The settings of the mouse can’t be read over Bluetooth.".into())
-            }
+            Self::Bluetooth(_) => Err("The mouse cannot be read over Bluetooth.".into()),
         }
     }
 
     /// Apply the blocks this connection supports.
-    pub fn apply(&self, prepared: &PreparedProfile) -> Result<Confirmation, ApplyError> {
+    pub fn apply(&self, prepared: &PreparedProfile) -> Result<(), ApplyError> {
         match self {
             Self::Usb(device) => hid::apply(device, prepared),
             Self::Bluetooth(device) => {
                 let reports = bluetooth_reports(prepared);
-                bluez::apply_reports(device, &reports).map(|()| Confirmation::Receipt)
+                bluez::apply_reports(device, &reports)
             }
         }
     }
 
     /// Send reports in order, waiting for the device receipt of each.
-    pub fn apply_reports(&self, reports: &[Report]) -> Result<Confirmation, ApplyError> {
+    pub fn apply_reports(&self, reports: &[Report]) -> Result<(), ApplyError> {
         for report in reports {
             if !self.supports_report(report.bytes()[0]) {
                 return Err(ApplyError::before_write(io::Error::other(format!(
-                    "The {} report is not supported on this connection.",
+                    "{} cannot be set on this connection.",
                     report.name()
                 ))));
             }
         }
         match self {
             Self::Usb(device) => hid::apply_reports(device, reports),
-            Self::Bluetooth(device) => {
-                bluez::apply_reports(device, reports).map(|()| Confirmation::Receipt)
-            }
+            Self::Bluetooth(device) => bluez::apply_reports(device, reports),
         }
     }
 
     /// Update only the polling rate without replacing the other settings blocks.
-    pub fn set_polling(&self, rate: u16) -> Result<Confirmation, String> {
+    pub fn set_polling(&self, rate: u16) -> Result<(), String> {
         let report = polling_report(rate)?;
         self.apply_reports(&[report])
             .map_err(|error| error.to_string())
     }
 
     /// Switch to a DPI stage of the profile. This sends its DPI settings again.
-    pub fn set_dpi_stage(&self, profile: &Profile, stage: u8) -> Result<Confirmation, String> {
+    pub fn set_dpi_stage(&self, profile: &Profile, stage: u8) -> Result<(), String> {
         let mut profile = profile.clone();
         if !self.supports_report(POWER_REPORT) {
             // These receivers do not take the sensor settings.

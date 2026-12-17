@@ -88,42 +88,35 @@ impl Target {
     /// Read the settings stored in the mouse.
     pub fn read_settings(&self) -> Result<MouseSettings, String> {
         match self {
-            Self::Demo => Err("The demo has no mouse to read.".into()),
+            Self::Demo => Err("The demo has no mouse.".into()),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => device.read_settings(),
+            Self::Hardware(device) => device.read_settings().map_err(|error| {
+                let reason = if error == linux::NOT_ANSWERING {
+                    "Move it and refresh."
+                } else {
+                    &error
+                };
+                format!("Could not read the mouse. {reason}")
+            }),
         }
     }
 
-    /// Write one settings block. Its first report gives it its name.
+    /// Write one settings block.
+    #[cfg_attr(
+        not(all(feature = "hardware", target_os = "linux")),
+        allow(unused_variables)
+    )]
     pub fn write_block(&self, reports: &[Report]) -> Result<String, WriteError> {
-        let name = reports.first().map_or("Nothing", Report::name);
         match self {
-            Self::Demo => Ok(format!(
-                "Demo: {name} report validated. No hardware was contacted."
-            )),
+            Self::Demo => Ok("Demo: nothing was sent.".into()),
             #[cfg(all(feature = "hardware", target_os = "linux"))]
-            Self::Hardware(device) => {
-                let confirmation = device.apply_reports(reports).map_err(|error| WriteError {
-                    message: if error.silent {
-                        format!("{error} The settings are sent when it is back.")
-                    } else {
-                        error.to_string()
-                    },
+            Self::Hardware(device) => match device.apply_reports(reports) {
+                Ok(()) => Ok("Saved to the mouse.".into()),
+                Err(error) => Err(WriteError {
+                    message: error.to_string(),
                     silent: error.silent,
-                })?;
-                let macros = reports
-                    .iter()
-                    .any(|report| matches!(report, Report::Macro(_)));
-                Ok(match confirmation {
-                    linux::Confirmation::ReadBack if macros => {
-                        format!("Saved to the mouse: {name}. The steps of macros can’t be checked.")
-                    }
-                    linux::Confirmation::ReadBack => {
-                        format!("Saved to the mouse and checked: {name}.")
-                    }
-                    linux::Confirmation::Receipt => format!("The mouse confirmed: {name}."),
-                })
-            }
+                }),
+            },
         }
     }
 }
@@ -210,14 +203,14 @@ pub fn discover(demo: bool) -> Inventory {
                     let label = format!("{} · port {}{suffix}", device.mode, device.port);
                     let write_hint = match device.mode {
                         linux::UsbMode::Receiver if device.supports_full_profile() => None,
-                        linux::UsbMode::Receiver if writable => Some(
-                            "Receiver writes DPI, polling and buttons. Use Wired USB for power and sensor settings.",
-                        ),
-                        linux::UsbMode::Receiver => Some(
-                            "The 2.4 GHz configuration interface was not found. Reconnect the receiver.",
-                        ),
+                        linux::UsbMode::Receiver if writable => {
+                            Some("Use the USB cable for power and sensor settings.")
+                        }
+                        linux::UsbMode::Receiver => {
+                            Some("The receiver cannot be configured. Reconnect it.")
+                        }
                         linux::UsbMode::Wired if !writable => Some(
-                            "The wired configuration interface was not found. Reconnect the mouse with a USB data cable.",
+                            "The mouse cannot be configured. Reconnect it with a USB data cable.",
                         ),
                         linux::UsbMode::Wired => None,
                     };
@@ -231,7 +224,7 @@ pub fn discover(demo: bool) -> Inventory {
             }
             Err(error) => result
                 .notes
-                .push(format!("USB discovery unavailable: {error}")),
+                .push(format!("Could not look for USB mice: {error}")),
         }
         push_bluetooth(&mut result, active.take().unwrap_or_default());
         push_bluetooth(&mut result, inactive);
@@ -240,7 +233,7 @@ pub fn discover(demo: bool) -> Inventory {
     #[cfg(not(all(feature = "hardware", target_os = "linux")))]
     result
         .notes
-        .push("This build is offline. Use --mock to try the device workflow.".into());
+        .push("This build cannot reach a mouse. Use --mock to try it.".into());
 
     result
 }
@@ -254,14 +247,12 @@ fn push_bluetooth(result: &mut Inventory, devices: Vec<linux::BluetoothDevice>) 
         } else if device.connected {
             (
                 "Bluetooth · connected · discovery only",
-                Some("The Bluetooth settings service was not found. Reconnect the mouse."),
+                Some("The mouse cannot be configured. Reconnect it."),
             )
         } else {
             (
                 "Bluetooth · paired, disconnected",
-                Some(
-                    "The mouse may be asleep. Move it to wake it, or switch it to Bluetooth, and wait until it connects.",
-                ),
+                Some("Move the mouse to wake it, or switch it to Bluetooth."),
             )
         };
         let battery = device.battery_percent;

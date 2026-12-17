@@ -384,7 +384,7 @@ impl ffi::Editor {
         self.as_mut().watch_connections();
         let demo = self.rust().demo;
         self.as_mut()
-            .set_status(QString::from("Looking for Tanto T4 devices…"));
+            .set_status(QString::from("Looking for the mouse…"));
         self.start_job(move || JobResult::Devices(discover(demo)));
     }
 
@@ -422,9 +422,9 @@ impl ffi::Editor {
 
     fn show_inventory(mut self: Pin<&mut Self>, inventory: Inventory) {
         let status = if inventory.entries.is_empty() {
-            "No Fury Tanto T4 detected. Connect the USB cable, plug in the 2.4 GHz receiver or pair it over Bluetooth."
+            "No mouse found."
         } else if self.rust().demo {
-            "Demo mode. No hardware access."
+            "Demo mode: no mouse is used."
         } else {
             ""
         };
@@ -517,7 +517,7 @@ impl ffi::Editor {
         };
         let start = self.rust().library.picker_folder();
         self.as_mut()
-            .set_status(QString::from("Waiting for the KDE file picker…"));
+            .set_status(QString::from("Waiting for the file dialog…"));
         self.start_job(move || {
             let result = picker.pick(&start).and_then(|path| {
                 path.map(|path| {
@@ -551,9 +551,7 @@ impl ffi::Editor {
                 self.as_mut().rust_mut().job = Some(receiver);
                 self.set_busy(true);
             }
-            Err(error) => self.set_status(QString::from(&format!(
-                "Could not start operation: {error}"
-            ))),
+            Err(error) => self.set_status(QString::from(&format!("Could not start: {error}"))),
         }
     }
 
@@ -579,9 +577,7 @@ impl ffi::Editor {
             }
             Ok(JobResult::Read(Ok(found))) => self.as_mut().show_mouse_settings(&found),
             Ok(JobResult::Read(Err(error))) => {
-                self.as_mut().set_status(QString::from(&format!(
-                    "Could not read the settings of the mouse, so it may have others than shown here. {error}"
-                )));
+                self.as_mut().set_status(QString::from(&error));
                 self.as_mut().read_failed();
             }
             Ok(JobResult::File(picker, Ok(Some(Picked::File(path))))) => {
@@ -599,13 +595,13 @@ impl ffi::Editor {
                 }
                 self.as_mut().refresh_profiles();
                 let message = if count == 0 {
-                    "No Tanto profiles found in this folder.".into()
+                    "No profiles found.".into()
                 } else if unsaved > 0 {
                     format!(
-                        "Found {count} profile(s); {unsaved} could only be listed for this session."
+                        "Found {count} profile(s). {unsaved} will be gone from the list after a restart."
                     )
                 } else {
-                    format!("Found {count} profile(s) in this folder.")
+                    format!("Found {count} profile(s).")
                 };
                 self.as_mut().set_status(QString::from(&message));
             }
@@ -614,7 +610,7 @@ impl ffi::Editor {
             Ok(JobResult::Trash(path, Ok(()))) => self.as_mut().finish_removal(&path, true),
             Ok(JobResult::Trash(_, Err(error))) => self.as_mut().set_status(QString::from(&error)),
             Err(_) => {
-                let message = QString::from("Operation ended unexpectedly.");
+                let message = QString::from("Something went wrong. Try again.");
                 self.as_mut().set_status(message.clone());
                 if self.rust().live_writing {
                     self.as_mut().write_failed(&message, false);
@@ -676,7 +672,7 @@ impl ffi::Editor {
         let result = self.as_mut().rust_mut().library.remember(path);
         self.as_mut().refresh_profiles();
         let message = result.map_or_else(
-            |error| format!("{status} Could not keep it in the profile list: {error}"),
+            |error| format!("{status} Could not keep it in the list: {error}"),
             |()| status.to_owned(),
         );
         self.set_status(QString::from(&message));
@@ -712,12 +708,11 @@ impl ffi::Editor {
         };
         if !self.rust().library.entries().contains(&path) {
             self.as_mut().refresh_profiles();
-            self.set_status(QString::from("This file is no longer in the profile list."));
+            self.set_status(QString::from("This profile is no longer in the list."));
             return;
         }
         if trash {
-            self.as_mut()
-                .set_status(QString::from("Moving profile to Trash…"));
+            self.as_mut().set_status(QString::from("Moving to Trash…"));
             self.start_job(move || {
                 let result = trash_profile(&path);
                 JobResult::Trash(path, result)
@@ -726,7 +721,7 @@ impl ffi::Editor {
             match self.as_mut().rust_mut().library.hide(&path) {
                 Ok(()) => self.finish_removal(&path, false),
                 Err(error) => self.set_status(QString::from(&format!(
-                    "Could not remove the profile from the list: {error}"
+                    "Could not remove the profile: {error}"
                 ))),
             }
         }
@@ -737,7 +732,7 @@ impl ffi::Editor {
         let status = if trashed {
             "Profile moved to Trash."
         } else {
-            "Profile removed from the list. The file is unchanged."
+            "Profile removed."
         };
         self.as_mut().set_status(QString::from(status));
         self.profile_removed(&file_url(path));
@@ -773,7 +768,7 @@ impl ffi::Editor {
                         profile.advanced.ripple_control = None;
                     }
                     0x05 => {
-                        return Err("Power and debounce require wired USB on this receiver.".into());
+                        return Err("Power and debounce need the USB cable.".into());
                     }
                     _ => {}
                 }
@@ -786,8 +781,7 @@ impl ffi::Editor {
                 if report_id == 0x04 {
                     self.as_mut().set_live_dpi_stage(0);
                 }
-                self.as_mut()
-                    .set_status(QString::from(&format!("Applying {}…", reports[0].name())));
+                self.as_mut().set_status(QString::from("Saving…"));
                 self.as_mut().set_live_writing(true);
                 self.as_mut()
                     .start_job(move || JobResult::Write(target.write_block(&reports)));
@@ -814,7 +808,7 @@ impl ffi::Editor {
         };
         let files = self.rust().library.entries();
         self.as_mut()
-            .set_status(QString::from("Reading the settings of the mouse…"));
+            .set_status(QString::from("Reading the mouse…"));
         self.as_mut().start_job(move || {
             let settings = target.read_settings();
             JobResult::Read(
@@ -831,14 +825,11 @@ impl ffi::Editor {
             ProfileSource::File(path) => ("file", file_url(path)),
             ProfileSource::Mouse => ("mouse", QUrl::default()),
         };
-        let status = match (&found.source, found.plays_macro) {
-            (ProfileSource::Mouse, false) => {
-                "These settings are from the mouse. No saved profile has the same ones."
-            }
-            (ProfileSource::Mouse, true) => {
-                "These settings are from the mouse, except for the steps of its macro, which can’t be read. Choose the macro again before you change a button."
-            }
-            _ => "",
+        let lost_macro = matches!(found.source, ProfileSource::Mouse) && found.plays_macro;
+        let status = if lost_macro {
+            "The macro could not be read. Choose it again before you change a button."
+        } else {
+            ""
         };
         self.as_mut().set_status(QString::from(status));
         self.as_mut()
@@ -860,9 +851,7 @@ impl ffi::Editor {
                 .iter()
                 .any(|existing| existing.name == entry.name)
             {
-                return Err(
-                    "A macro with this name already exists. Rename it before importing.".into(),
-                );
+                return Err("A macro with this name already exists. Rename it first.".into());
             }
             profile.macros.push(entry);
             profile.to_json()
@@ -879,13 +868,15 @@ impl ffi::Editor {
                 .and_then(|index| profile.macros.get(index))
                 .ok_or("Choose a macro to export.")?;
             export_windows_macro(entry, &path)?;
-            Ok(if entry.name.encode_utf16().count() > WINDOWS_MACRO_NAME_LIMIT {
-                format!(
-                    "Macro exported. Its name was shortened to {WINDOWS_MACRO_NAME_LIMIT} characters for the Windows app."
-                )
-            } else {
-                "Macro exported.".into()
-            })
+            Ok(
+                if entry.name.encode_utf16().count() > WINDOWS_MACRO_NAME_LIMIT {
+                    format!(
+                        "Macro exported. Its name was cut to {WINDOWS_MACRO_NAME_LIMIT} characters."
+                    )
+                } else {
+                    "Macro exported.".into()
+                },
+            )
         });
         self.set_status(QString::from(&result.unwrap_or_else(|error| error)));
     }

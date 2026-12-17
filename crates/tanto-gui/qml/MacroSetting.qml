@@ -16,7 +16,7 @@ ColumnLayout {
     SettingChoice {
         objectName: "macroChoice" + setting.controlIndex
         label: "Macro"
-        help: "The macro that this button plays. The mouse stores it and plays it itself."
+        help: "The macro that this button plays."
         labelWidth: 55
         choices: ["Choose…"].concat(app.profile.macros.map(entry => entry.name))
         selection: Math.max(0, choices.indexOf(app.profile.macro_bindings[setting.controlIndex]))
@@ -25,7 +25,7 @@ ColumnLayout {
     SettingChoice {
         objectName: "macroRepeat" + setting.controlIndex
         label: "Repeat"
-        help: "How long the macro runs: a number of times, until you press any mouse button, or while you hold this one."
+        help: "How long the macro runs. “Until the next press” means any mouse button."
         labelWidth: 55
         choices: ["Number of times", "Until the next press", "While held"]
         selection: setting.modes.indexOf(setting.mode)

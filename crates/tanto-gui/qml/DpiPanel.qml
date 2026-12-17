@@ -219,7 +219,7 @@ WorkbenchPanel {
                     Accessible.name: "Switch the mouse to DPI stage " + column.stageNumber
                     ToolTip.visible: hovered
                     ToolTip.delay: 450
-                    ToolTip.text: "Switch the mouse to this stage. No mouse button is set to change the DPI."
+                    ToolTip.text: "Switch the mouse to this stage."
                     onClicked: panel.stageApplied(column.stageNumber)
                 }
             }

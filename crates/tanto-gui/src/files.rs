@@ -7,7 +7,7 @@ pub fn trash_profile(path: &Path) -> Result<(), String> {
         .args(["trash", "--"])
         .arg(path)
         .output()
-        .map_err(|error| format!("Could not open the desktop Trash: {error}"))?;
+        .map_err(|error| format!("Could not open the Trash: {error}"))?;
     if output.status.success() {
         return Ok(());
     }
@@ -129,9 +129,9 @@ impl Picker {
             .output()
             .map_err(|error| {
                 if error.kind() == io::ErrorKind::NotFound {
-                    "Install kdialog to use the native KDE file picker.".into()
+                    "Install kdialog to choose files.".into()
                 } else {
-                    format!("Could not open the native KDE file picker: {error}")
+                    format!("Could not open the file dialog: {error}")
                 }
             })?;
         match output.status.code() {
@@ -140,12 +140,12 @@ impl Picker {
                     .map_err(|_| "The file name is not valid UTF-8.")?;
                 let path = PathBuf::from(path.strip_suffix('\n').unwrap_or(&path));
                 if !path.is_absolute() {
-                    return Err("The native file picker did not return a local path.".into());
+                    return Err("Choose a file on this computer.".into());
                 }
                 Ok(Some(path))
             }
             Some(1) => Ok(None), // The user cancelled.
-            _ => Err("The native KDE file picker exited unexpectedly.".into()),
+            _ => Err("The file dialog closed unexpectedly.".into()),
         }
     }
 }

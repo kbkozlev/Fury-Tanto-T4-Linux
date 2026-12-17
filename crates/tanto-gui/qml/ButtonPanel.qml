@@ -153,7 +153,7 @@ ScrollView {
                         name: "temporaryDpi" + buttonRow.controlIndex
                         visible: app.actionCode(buttonRow.controlIndex) === 22
                         label: "DPI"
-                        help: "The DPI while you hold this button, from 50 to 10,000. Letting go returns to the DPI stage in use."
+                        help: "The DPI while you hold this button, from 50 to 10,000."
                         steps: panel.temporaryDpiSteps
                         number: app.temporaryDpi(buttonRow.controlIndex)
                         onEdited: value => app.setTemporaryDpi(buttonRow.controlIndex, value)
@@ -177,7 +177,7 @@ ScrollView {
                 enabled: !controller.busy
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Create or edit sequences of key presses and clicks."
+                ToolTip.text: "Create or edit macros."
                 onClicked: panel.macrosRequested()
             }
         }

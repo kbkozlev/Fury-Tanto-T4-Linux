@@ -91,7 +91,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: palette.midlight
-            text: "Key names follow the US layout. With another keyboard layout, the key in the same position is sent. Meta is the Windows key."
+            text: "Keys are named as on a US keyboard. Meta is the Windows key."
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight

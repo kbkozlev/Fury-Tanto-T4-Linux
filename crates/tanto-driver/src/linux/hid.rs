@@ -95,9 +95,9 @@ impl UsbDevice {
     }
 
     fn configuration_target(&self) -> io::Result<&Target> {
-        self.target.as_ref().ok_or_else(|| {
-            io::Error::other("Select a Tanto T4 with matching configuration interface 02.")
-        })
+        self.target
+            .as_ref()
+            .ok_or_else(|| io::Error::other("The mouse cannot be configured. Reconnect it."))
     }
 }
 
@@ -296,11 +296,7 @@ impl Target {
     }
 
     fn open(&self, mode: UsbMode, write: bool) -> io::Result<File> {
-        let stale = || {
-            io::Error::other(
-                "The selected mouse changed or reconnected. Refresh and select it again.",
-            )
-        };
+        let stale = || io::Error::other("The mouse was disconnected. Refresh and select it again.");
         let file = OpenOptions::new()
             .read(true)
             .write(write)
@@ -344,9 +340,7 @@ impl Target {
                 self.feature_layout(),
             )
         {
-            return Err(io::Error::other(
-                "The opened hidraw interface does not have the expected Tanto report layout.",
-            ));
+            return Err(io::Error::other("The mouse has an unknown report layout."));
         }
         Ok(file)
     }
@@ -362,33 +356,26 @@ pub struct ApplyError {
     pub source: io::Error,
 }
 
+pub const NOT_ANSWERING: &str = "The mouse is not answering. Move it to wake it.";
+
+/// Errors of the system have no full stop.
+fn sentence(error: &io::Error) -> String {
+    format!("{}.", error.to_string().trim_end_matches('.'))
+}
+
 impl fmt::Display for ApplyError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(report) = self.failed_report {
             if self.silent {
-                return write!(
-                    out,
-                    "The mouse is not answering. It may be asleep, switched off or out of range. Move it to wake it."
-                );
+                return write!(out, "{NOT_ANSWERING}");
             }
-            if self.sent_without_confirmation {
-                return write!(
-                    out,
-                    "{report} was sent {WRITE_ATTEMPTS} times, but the mouse did not confirm it: {}. Other settings may already be applied.",
-                    self.source
-                );
+            write!(out, "Could not save {report}. {}", sentence(&self.source))?;
+            if self.accepted > 0 {
+                write!(out, " The settings before it were saved.")?;
             }
-            write!(
-                out,
-                "{report} write failed after {} report(s) acknowledged: {}. Settings may be partially applied.",
-                self.accepted, self.source
-            )
+            Ok(())
         } else {
-            write!(
-                out,
-                "Could not open the configuration interface; no reports sent: {}",
-                self.source
-            )
+            write!(out, "Could not save. {}", sentence(&self.source))
         }
     }
 }
@@ -411,20 +398,8 @@ impl ApplyError {
     }
 }
 
-/// How it is known that the mouse took the settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Confirmation {
-    /// The mouse confirmed that it received them.
-    Receipt,
-    /// They were also read back from the mouse. This leaves out the steps of macros.
-    ReadBack,
-}
-
 /// Apply a validated profile in order.
-pub(super) fn apply(
-    device: &UsbDevice,
-    prepared: &PreparedProfile,
-) -> Result<Confirmation, ApplyError> {
+pub(super) fn apply(device: &UsbDevice, prepared: &PreparedProfile) -> Result<(), ApplyError> {
     with_profile_reports(device, prepared, |reports| apply_reports(device, reports))
 }
 
@@ -445,10 +420,7 @@ pub(super) const RECEIPT_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Send settings blocks in order. Each one must be confirmed by the mouse and, where
 /// that is possible, be the same when it is read back.
-pub(super) fn apply_reports(
-    device: &UsbDevice,
-    reports: &[Report],
-) -> Result<Confirmation, ApplyError> {
+pub(super) fn apply_reports(device: &UsbDevice, reports: &[Report]) -> Result<(), ApplyError> {
     let before_write = ApplyError::before_write;
     let target = device.configuration_target().map_err(before_write)?;
     if reports.iter().any(|report| {
@@ -459,17 +431,12 @@ pub(super) fn apply_reports(
         }
     }) {
         return Err(before_write(io::Error::other(
-            "The selected interface does not support one of the prepared settings reports.",
+            "This connection does not support all of these settings.",
         )));
     }
     let file = target.open(device.mode, true).map_err(before_write)?;
     let mut file = Flock::lock(file, FlockArg::LockExclusiveNonblock)
-        .map_err(|(_, error)| before_write(error.into()))?;
-    let mut confirmation = if target.readable {
-        Confirmation::ReadBack
-    } else {
-        Confirmation::Receipt
-    };
+        .map_err(|_| before_write(io::Error::other("Another program is using the mouse.")))?;
     send_reports(reports, |report| {
         if let Some(parts) = report.macro_parts(device.mode == UsbMode::Receiver) {
             send_macro(&mut file, &parts)?;
@@ -486,22 +453,21 @@ pub(super) fn apply_reports(
             let read = read_report(id, report.bytes().len(), &mut |transfer| {
                 make_transfer(&file, transfer)
             });
-            confirmation = confirmation.min(check_stored(report, read)?);
+            check_stored(report, read)?;
         }
         Ok(())
-    })?;
-    Ok(confirmation)
+    })
 }
 
 /// A mouse that stores other settings is sent the report again. One that confirmed
 /// the report but cannot be read has most likely taken it.
-fn check_stored(report: &Report, read: io::Result<Vec<u8>>) -> Result<Confirmation, ReportFailure> {
+fn check_stored(report: &Report, read: io::Result<Vec<u8>>) -> Result<(), ReportFailure> {
     match read {
-        Ok(read) if is_stored(report, &read) => Ok(Confirmation::ReadBack),
+        Ok(read) if is_stored(report, &read) => Ok(()),
         Ok(_) => Err(ReportFailure::Receipt(io::Error::other(
-            "it has other settings than the ones sent",
+            "The mouse still has other settings.",
         ))),
-        Err(_) => Ok(Confirmation::Receipt),
+        Err(_) => Ok(()),
     }
 }
 
@@ -549,12 +515,10 @@ const ACCESS_CHECKS: usize = 20;
 /// and only once for each request. Nothing is changed in the mouse.
 pub(super) fn read_settings(device: &UsbDevice) -> Result<MouseSettings, String> {
     if !device.supports_reading() {
-        return Err("This connection can’t read the settings of the mouse.".into());
+        return Err("The mouse cannot be read on this connection.".into());
     }
     let reports = read_reports(device).map_err(|error| match error.raw_os_error() {
-        Some(libc::ETIMEDOUT) => {
-            "The mouse did not answer. Move it, then use the refresh button.".to_owned()
-        }
+        Some(libc::ETIMEDOUT) => NOT_ANSWERING.to_owned(),
         Some(libc::EWOULDBLOCK) => "Another program is using the mouse.".to_owned(),
         _ => error.to_string(),
     })?;
@@ -660,7 +624,7 @@ fn discard_queued_input(file: &mut File) -> io::Result<()> {
     // A hidraw fd gets its own copy of input; this cannot consume GUI DPI events.
     for _ in 0..64 {
         match file.read(&mut buffer) {
-            Ok(0) => return Err(io::Error::other("Tanto USB device disconnected.")),
+            Ok(0) => return Err(io::Error::other("The mouse was disconnected.")),
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
@@ -691,10 +655,10 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
         }
         let events = fds[0].revents().unwrap_or_else(PollFlags::empty);
         if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
-            return Err(io::Error::other("Tanto USB device disconnected."));
+            return Err(io::Error::other("The mouse was disconnected."));
         }
         match file.read(&mut buffer) {
-            Ok(0) => return Err(io::Error::other("Tanto USB device disconnected.")),
+            Ok(0) => return Err(io::Error::other("The mouse was disconnected.")),
             Ok(len) => {
                 heard = true;
                 if let Some((_, status)) =
@@ -704,7 +668,7 @@ fn wait_for_receipt(file: &mut File, report_id: u8, timeout: Duration) -> io::Re
                         return Ok(());
                     }
                     return Err(io::Error::other(format!(
-                        "Device rejected the report (status {status:#04x})."
+                        "The mouse rejected it (status {status:#04x})."
                     )));
                 }
             }
@@ -724,9 +688,9 @@ const SILENT: io::ErrorKind = io::ErrorKind::HostUnreachable;
 
 pub(super) fn no_receipt(heard: bool) -> io::Error {
     if heard {
-        io::Error::new(io::ErrorKind::TimedOut, "No matching device receipt")
+        io::Error::new(io::ErrorKind::TimedOut, "The mouse did not confirm it.")
     } else {
-        io::Error::new(SILENT, "No message from the mouse")
+        io::Error::new(SILENT, NOT_ANSWERING)
     }
 }
 
@@ -789,7 +753,7 @@ impl UsbMonitor {
     fn read_message<'a>(&mut self, buffer: &'a mut [u8; 64]) -> io::Result<&'a [u8]> {
         let len = self.0.read(buffer)?;
         if len == 0 {
-            return Err(io::Error::other("Tanto USB device disconnected."));
+            return Err(io::Error::other("The mouse was disconnected."));
         }
         Ok(&buffer[..len])
     }
@@ -835,7 +799,7 @@ pub(super) fn watch_dpi(
         }
         let events = fds[0].revents().unwrap_or_else(PollFlags::empty);
         if events.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL) {
-            return Err(io::Error::other("Tanto USB device disconnected."));
+            return Err(io::Error::other("The mouse was disconnected."));
         }
         match monitor.read_message(&mut buffer) {
             Ok(message) => {
@@ -1057,20 +1021,18 @@ mod tests {
         let mut sent = 0;
         send_reports(&[polling], |report| {
             sent += 1;
-            check_stored(report, Ok(replies.pop().unwrap())).map(drop)
+            check_stored(report, Ok(replies.pop().unwrap()))
         })
         .unwrap();
         assert_eq!(sent, 3);
 
-        let error = send_reports(&[polling], |report| {
-            check_stored(report, Ok(other.clone())).map(drop)
-        })
-        .unwrap_err();
+        let error =
+            send_reports(&[polling], |report| check_stored(report, Ok(other.clone()))).unwrap_err();
         assert!(error.to_string().contains("other settings"), "{error}");
         assert!(!error.silent);
 
         let unreadable = check_stored(&polling, Err(io::ErrorKind::TimedOut.into()));
-        assert_eq!(unreadable.unwrap(), Confirmation::Receipt);
+        assert!(unreadable.is_ok());
     }
 
     #[test]
@@ -1165,10 +1127,7 @@ mod tests {
         let error = send_reports(profile.reports(), |report| {
             seen.push(report.bytes()[0]);
             if report.bytes()[0] == 5 {
-                return Err(ReportFailure::Receipt(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "No matching device receipt",
-                )));
+                return Err(ReportFailure::Receipt(no_receipt(true)));
             }
             Ok(())
         })
@@ -1177,7 +1136,15 @@ mod tests {
         assert_eq!(error.accepted, 1);
         assert_eq!(error.failed_report, Some("Power"));
         assert!(error.sent_without_confirmation);
-        assert!(error.to_string().contains("sent 5 times"));
+        assert_eq!(
+            error.to_string(),
+            "Could not save Power. The mouse did not confirm it. The settings before it were saved."
+        );
+        let denied = io::Error::from_raw_os_error(libc::EACCES);
+        assert_eq!(
+            ApplyError::before_write(denied).to_string(),
+            "Could not save. Permission denied (os error 13)."
+        );
 
         // One lost receipt does not stop the rest of the profile.
         seen.clear();
@@ -1212,7 +1179,7 @@ mod tests {
         // A battery message in one attempt shows that the mouse is there.
         let error = fail(Some(2));
         assert!(!error.silent);
-        assert!(error.to_string().contains("sent 5 times"));
+        assert!(error.to_string().contains("did not confirm it"));
     }
 
     #[test]

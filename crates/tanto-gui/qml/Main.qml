@@ -156,14 +156,14 @@ ApplicationWindow {
         applyingProfile = ""
         confirmApplied = false
         if (name) {
-            const result = "“" + name + "” " + (editor.isDemo() ? "applied in demo mode" : "applied to the mouse")
+            const result = "“" + name + "” " + (editor.isDemo() ? "applied (demo)" : "applied")
             editor.status = problems ? result + ", except: " + problems : result + "."
             notice.show(editor.status, problems.length > 0)
         } else if (problems) {
             editor.status = problems
             notice.show(problems, true)
         } else if (confirm) {
-            notice.show("Your changes were applied to the mouse.", false)
+            notice.show("Saved to the mouse.", false)
         }
     }
 
@@ -183,7 +183,7 @@ ApplicationWindow {
         confirmApplied = true
         applying = false
         rejectedBlocks = []
-        notice.show(applyingProfile ? "Could not finish applying “" + applyingProfile + "”. " + message : message, true)
+        notice.show(applyingProfile ? "“" + applyingProfile + "” not applied. " + message : message, true)
     }
 
     function resumeLiveQueue() {
@@ -203,7 +203,7 @@ ApplicationWindow {
         if (canWrite) {
             Qt.callLater(window.flushLiveQueue)
         } else {
-            editor.status = "“" + profileName + "” loaded, but not applied: no writable mouse is selected. Connect it by USB cable, 2.4 GHz receiver or Bluetooth."
+            editor.status = "Not applied. Connect the mouse."
             notice.show(editor.status, true)
         }
     }
@@ -408,7 +408,7 @@ ApplicationWindow {
         // Do not block repairs to an imported profile that already has none.
         if (hasLeftClick(updated) || !hasLeftClick(profile))
             return true
-        notice.show("At least one button must be set to Left click. Assign it to another button first.", true)
+        notice.show("One button must be Left click. Set another one first.", true)
         return false
     }
 
@@ -614,7 +614,7 @@ ApplicationWindow {
                 enabled: !editor.busy && !window.macroChanged
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Save these settings to a profile file on this computer."
+                ToolTip.text: "Save these settings to a file."
                 onClicked: editor.chooseFile("save")
             }
 
@@ -785,8 +785,8 @@ ApplicationWindow {
         standardButtons: Dialog.Discard | Dialog.Cancel
         contentItem: Label {
             text: window.discardAction === "close"
-                ? "Your edits are not saved to a profile file. The mouse keeps the settings already applied."
-                : "Your edits are not saved to a profile file. The profile you load next will replace them in the editor and on the mouse."
+                ? "Your edits are not saved to a file. The mouse keeps its current settings."
+                : "Your edits are not saved to a file. The other profile replaces them."
             wrapMode: Text.Wrap
         }
         onDiscarded: {

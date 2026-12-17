@@ -48,7 +48,7 @@ Dialog {
         enabled: !controller.busy
 
         Label {
-            text: "Macros are saved in the profile. To use one, set a button to Macro and choose it there. The mouse stores its own copy and plays it."
+            text: "To use a macro, set a button to Macro and choose it there."
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }
@@ -151,7 +151,7 @@ Dialog {
                     }
                 }
                 Label {
-                    text: "Type or paste one step per line: press or release, hex key code, and the delay after it in milliseconds. Up to 46 steps. The user guide lists the key codes."
+                    text: "One step per line: press or release, hex key code, delay in milliseconds. Up to 46 steps. The user guide lists the key codes."
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     color: Theme.midlight
@@ -162,7 +162,7 @@ Dialog {
             objectName: "macroProblem"
             visible: text.length > 0
             text: macroManager.error ? macroManager.error
-                : macroManager.problem ? "The mouse cannot play this macro yet: " + macroManager.problem : ""
+                : macroManager.problem ? "The mouse cannot play this macro: " + macroManager.problem : ""
             textFormat: Text.PlainText
             Layout.fillWidth: true
             wrapMode: Text.Wrap

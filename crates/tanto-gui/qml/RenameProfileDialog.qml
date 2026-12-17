@@ -65,7 +65,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.midlight
-            text: "The profile's file is renamed too. It stays in the same folder."
+            text: "The file is renamed too."
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight

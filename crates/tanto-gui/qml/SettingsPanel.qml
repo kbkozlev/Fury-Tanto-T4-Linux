@@ -74,7 +74,7 @@ ScrollView {
                         Accessible.description: "Sets how often the mouse sends updates to your computer."
                         ToolTip.visible: hovered && !pressed
                         ToolTip.delay: 450
-                        ToolTip.text: modelData + " updates per second. Higher rates can feel more responsive."
+                        ToolTip.text: modelData + " updates per second."
                         ButtonGroup.group: pollingChoices
                         onClicked: app.edit(updated => updated.polling_hz = modelData, 0x06)
                     }
@@ -87,7 +87,7 @@ ScrollView {
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
                 objectName: "pollingUnavailable"
-                text: "Over Bluetooth the mouse always runs at about 133 Hz. Use the USB cable or the 2.4 GHz receiver for higher rates."
+                text: "Bluetooth always runs at about 133 Hz. Use the cable or receiver for higher rates."
             }
         }
 
@@ -172,7 +172,7 @@ ScrollView {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: "Pointer speed, acceleration and scrolling are set in your desktop's mouse settings. They work on top of the DPI."
+                text: "Set speed, acceleration and scrolling in your desktop's mouse settings."
             }
             WorkbenchButton {
                 objectName: "openMouseSettings"

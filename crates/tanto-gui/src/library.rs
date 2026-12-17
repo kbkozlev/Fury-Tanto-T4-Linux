@@ -88,7 +88,7 @@ impl ProfileLibrary {
     /// Rename a listed profile's file, keeping its folder and file type.
     pub fn rename(&mut self, path: &Path, name: &str) -> Result<PathBuf, String> {
         if !self.entries().iter().any(|entry| entry == path) {
-            return Err("This file is no longer in the profile list.".into());
+            return Err("This profile is no longer in the list.".into());
         }
         let extension = path
             .extension()
@@ -110,7 +110,7 @@ impl ProfileLibrary {
         }
         move_without_replacing(path, &target).map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
-                "A profile with this name already exists in the folder.".to_owned()
+                "A profile with this name already exists.".to_owned()
             } else {
                 format!("Could not rename the profile: {error}")
             }

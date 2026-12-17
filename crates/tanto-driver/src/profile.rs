@@ -381,7 +381,7 @@ impl Profile {
     /// Save a local profile atomically without overwriting Windows exports.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         if !has_extension(path, "json") {
-            return Err("Save the local profile as .json; Windows exports are read-only.".into());
+            return Err("Save the profile as .json.".into());
         }
         let data = self.to_json()?;
         write_atomic(path, data.as_bytes()).map_err(|error| error.to_string())
@@ -389,7 +389,7 @@ impl Profile {
 
     pub fn from_windows(data: &[u8]) -> Result<Self, String> {
         if data.len() != WINDOWS_PROFILE_SIZE {
-            return Err("Expected one 32,992-byte Windows v1.1 .pro export.".into());
+            return Err("This is not a .pro file of the Windows app v1.1.".into());
         }
         let word = |offset| read_word(data, offset);
         let mut profile = Self::default();
@@ -481,7 +481,7 @@ impl Profile {
 pub fn import_windows_macro(path: &Path) -> Result<Macro, String> {
     let data = read_limited(path, WINDOWS_MACRO_SIZE)?;
     if data.len() != WINDOWS_MACRO_SIZE {
-        return Err("Expected one 240-byte Windows v1.1 .macro export.".into());
+        return Err("This is not a .macro file of the Windows app v1.1.".into());
     }
     let entry = Macro {
         name: windows_name(
@@ -631,7 +631,7 @@ fn lost_in_windows(profile: &Profile) -> Vec<String> {
         .any(|&dpi| dpi != WINDOWS_TEMPORARY_DPI)
     {
         lost.push(format!(
-            "The temporary DPI is always {WINDOWS_TEMPORARY_DPI} in the Windows app."
+            "The temporary DPI was set to {WINDOWS_TEMPORARY_DPI}."
         ));
     }
     let (used, unused): (Vec<_>, Vec<_>) = profile
@@ -639,14 +639,14 @@ fn lost_in_windows(profile: &Profile) -> Vec<String> {
         .iter()
         .partition(|entry| profile.macro_bindings.contains(&Some(entry.name.clone())));
     if !unused.is_empty() {
-        lost.push("Macros that no button uses are not in the file.".into());
+        lost.push("Unused macros were left out.".into());
     }
     if used
         .iter()
         .any(|entry| entry.name.encode_utf16().count() > WINDOWS_MACRO_NAME_LIMIT)
     {
         lost.push(format!(
-            "Macro names were shortened to {WINDOWS_MACRO_NAME_LIMIT} characters."
+            "Macro names were cut to {WINDOWS_MACRO_NAME_LIMIT} characters."
         ));
     }
     lost

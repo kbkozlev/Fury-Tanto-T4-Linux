@@ -44,15 +44,16 @@ ToolBar {
                     elide: Text.ElideRight
                     text: "Editing " + app.profileName
                         + (app.dirty || app.macroChanged ? " · Unsaved" : "")
-                        + (app.mouseOutdated ? " · Not applied to mouse" : "")
+                        + (app.mouseOutdated ? " · Not applied" : "")
                 }
                 Label {
+                    objectName: "statusMessage"
                     visible: text.length > 0
                     Layout.fillWidth: true
                     color: Theme.midlight
                     textFormat: Text.PlainText
                     text: app.liveQueue.length > 0 && !app.mouseOutdated && !controller.busy
-                        ? "Waiting to apply changes…" : controller.status
+                        ? "Saving…" : controller.status
                     wrapMode: Text.Wrap
                 }
                 Label {
@@ -77,7 +78,7 @@ ToolBar {
                 enabled: !controller.busy
                 ToolTip.visible: hovered
                 ToolTip.delay: 450
-                ToolTip.text: "Send the settings that have not reached the mouse yet."
+                ToolTip.text: "Send the waiting settings to the mouse."
                 onClicked: app.resumeLiveQueue()
             }
         }
