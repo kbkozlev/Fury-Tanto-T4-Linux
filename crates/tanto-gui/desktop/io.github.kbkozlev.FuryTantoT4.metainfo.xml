@@ -71,6 +71,23 @@
   </recommends>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.7.0" date="2026-12-17">
+      <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.7.0</url>
+      <description>
+        <ul>
+          <li>Undo and redo changes, with buttons or Ctrl+Z and Ctrl+Shift+Z.</li>
+          <li>Save with Ctrl+S and open a profile with Ctrl+O.</li>
+          <li>Ask before the first change over Bluetooth, where the settings of the mouse cannot be read.</li>
+          <li>Say when there is no access to the mouse, and how to get it.</li>
+          <li>Use the file dialogs of the desktop instead of those of KDE.</li>
+          <li>Suggest the name of the profile or macro when exporting it.</li>
+          <li>Keep the window still when messages and the battery level appear.</li>
+          <li>Explain wrong numbers and files in tantoctl, and do not crash when its output is cut off.</li>
+          <li>Simpler user guide with troubleshooting, a guide and a manual page for tantoctl, and complete protocol notes.</li>
+          <li>Describe the app in software centers.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-17">
       <url type="details">https://github.com/kbkozlev/Fury-Tanto-T4-Linux/releases/tag/v1.6.0</url>
       <description>
