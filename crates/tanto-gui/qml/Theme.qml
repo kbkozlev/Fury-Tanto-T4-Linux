@@ -18,4 +18,5 @@ QtObject {
     readonly property color midlight: "#b3bdbc"
     readonly property color buttonOutline: "#656e6d"
     readonly property color selectionSurface: "#25332d"
+    readonly property color warning: "#e0b36a"
 }

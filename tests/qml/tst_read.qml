@@ -169,5 +169,13 @@ AppTest {
         connectMouse(editor.bluetooth)
         wait(50)
         compare(editor.reads, 0)
+        const warning = control("readWarning")
+        verify(warning.visible)
+        verify(warning.text.startsWith("Settings can’t be read over Bluetooth."))
+        // It goes away where the settings are read, and without a mouse.
+        connectReadable("current")
+        verify(!warning.visible)
+        connectMouse(null)
+        verify(!warning.visible)
     }
 }

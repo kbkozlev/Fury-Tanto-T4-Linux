@@ -92,6 +92,8 @@ ApplicationWindow {
     readonly property var batteryPercent: editor.batteryPercent >= 0 ? editor.batteryPercent
                                                                      : selectedDevice?.battery_percent ?? null
     readonly property string deviceWriteHint: selectedDevice?.write_hint ?? ""
+    readonly property string readWarning: canWrite && selectedDevice.connection === "Bluetooth"
+        ? "Settings can’t be read over Bluetooth. The mouse may have other settings than shown." : ""
 
     onSelectedDeviceChanged: {
         // Do not write to a newly found device until the user asks for it.
