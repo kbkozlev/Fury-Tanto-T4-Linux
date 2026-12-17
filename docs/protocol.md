@@ -213,6 +213,12 @@ the mouse confirms it. Receipts do go missing over the receiver: one polling
 write had taken effect without a receipt, and a power write was confirmed when it was
 repeated. This driver sends a report up to five times until it is confirmed.
 
+While the mouse is moving, it often overwrites its receipt with movement data: it sent
+`03 10 0b 00 fd` instead of `03 10 50 00 06`. About half of the receipts were lost this
+way over the receiver, and most of the reports had been stored (**tested**). So when the
+mouse is there but a receipt is missing, this driver reads the report back, and sends it
+again only if it is not stored.
+
 ## Sleep and hibernation
 
 Measured on a mouse with sleep at 30 seconds and hibernation at 1 and 2 minutes,
