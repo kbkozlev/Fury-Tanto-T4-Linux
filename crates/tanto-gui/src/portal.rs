@@ -29,6 +29,8 @@ pub struct Dialog {
     pub title: &'static str,
     /// The name of a file type and its endings, such as `json`.
     pub filter: Option<(&'static str, &'static [&'static str])>,
+    /// The suggested name of a file to save. Empty for none.
+    pub name: String,
 }
 
 /// Show the dialog and wait for it. `None` means that the user cancelled.
@@ -111,6 +113,9 @@ fn options(dialog: &Dialog, start: &Path) -> HashMap<&'static str, Value<'static
             .map(|ending| (0, format!("*.{ending}")))
             .collect();
         options.insert("filters", Value::from(vec![(name, patterns)]));
+    }
+    if !dialog.name.is_empty() {
+        options.insert("current_name", Value::from(dialog.name.clone()));
     }
     if start.is_absolute() {
         let mut folder = start.as_os_str().as_bytes().to_vec();
@@ -219,6 +224,7 @@ mod tests {
         mode: Mode::Open,
         title: "Open profile",
         filter: Some(("Profiles", &["json", "pro"])),
+        name: String::new(),
     };
 
     /// What the portal was asked for: the method, the title and the options.
@@ -327,12 +333,14 @@ mod tests {
     fn saves_and_chooses_folders() {
         let save = Dialog {
             mode: Mode::Save,
+            name: "testing.pro".into(),
             ..PROFILES
         };
         let folder = Dialog {
             mode: Mode::Folder,
             title: "Add folder",
             filter: None,
+            name: String::new(),
         };
         let answer = |connection: &Connection, call: &Message| {
             accept(connection, call);
@@ -340,6 +348,10 @@ mod tests {
         };
         let (_, (method, _, options)) = ask_portal(&save, "", answer);
         assert_eq!(method, "SaveFile");
+        assert_eq!(
+            <&str>::try_from(&options["current_name"]),
+            Ok("testing.pro")
+        );
         assert!(!options.contains_key("directory"));
         assert!(!options.contains_key("current_folder"));
         let (_, (method, _, options)) = ask_portal(&folder, "", answer);

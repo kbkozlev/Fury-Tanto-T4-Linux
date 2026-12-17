@@ -66,7 +66,7 @@ mod ffi {
         #[qinvokable]
         fn poll_mouse(self: Pin<&mut Editor>);
         #[qinvokable]
-        fn choose_file(self: Pin<&mut Editor>, kind: &QString);
+        fn choose_file(self: Pin<&mut Editor>, kind: &QString, name: &QString);
         #[qsignal]
         fn file_picked(self: Pin<&mut Editor>, kind: &QString, file: &QUrl);
         #[qinvokable]
@@ -508,7 +508,7 @@ impl ffi::Editor {
         url.to_qstring()
     }
 
-    fn choose_file(mut self: Pin<&mut Self>, kind: &QString) {
+    fn choose_file(mut self: Pin<&mut Self>, kind: &QString, name: &QString) {
         if self.rust().busy {
             return;
         }
@@ -516,10 +516,11 @@ impl ffi::Editor {
             return;
         };
         let start = self.rust().library.picker_folder();
+        let name = name.to_string();
         self.as_mut()
             .set_status(QString::from("Waiting for the file dialog…"));
         self.start_job(move || {
-            let result = picker.pick(&start).and_then(|path| {
+            let result = picker.pick(&start, &name).and_then(|path| {
                 path.map(|path| {
                     if matches!(picker, Picker::AddFolder) {
                         ProfileLibrary::find_profiles(&path)

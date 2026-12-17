@@ -82,6 +82,7 @@ AppTest {
         app.macroChanged = false
         click("exportMacro")
         compare(editor.pickers, ["export-macro"])
+        compare(editor.suggestedName, "Type A")
         compare(editor.exports.length, 0)
         editor.filePicked("export-macro", "file:///tmp/a.macro")
         compare(editor.exports, [{

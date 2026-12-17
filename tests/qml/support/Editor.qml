@@ -40,6 +40,7 @@ QtObject {
     // Recorded calls.
     property var writes: []
     property var pickers: []
+    property string suggestedName: ""
     property var exports: []
     property bool knownDesktop: true
     property int settingsOpened: 0
@@ -154,8 +155,9 @@ QtObject {
     function pollMouse() {
     }
 
-    function chooseFile(kind) {
+    function chooseFile(kind, name) {
         pickers = pickers.concat(kind)
+        suggestedName = name
     }
 
     function loadProfile(url) {

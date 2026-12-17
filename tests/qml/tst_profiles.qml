@@ -47,6 +47,29 @@ AppTest {
         compare(JSON.parse(editor.files[games]).polling_hz, 500)
     }
 
+    // The suggested name is that of the file, not the one shown with a capital letter.
+    function test_export_suggests_the_name_of_the_profile_data() {
+        return [
+            { tag: "saved", url: "file:///profiles/testing.json", name: "testing" },
+            { tag: "space", url: "file:///profiles/My%20profile.json", name: "My profile" },
+            { tag: "windows", url: "file:///profiles/old.PRO", name: "old" },
+            { tag: "main", url: "", name: "Main" }
+        ]
+    }
+
+    function test_export_suggests_the_name_of_the_profile(data) {
+        if (data.url) {
+            editor.files = {
+                [data.url]: app.serialise()
+            }
+            app.openProfile(data.url)
+            sentWrites()
+        }
+        click("profilePicker")
+        click("exportProfileButton")
+        compare(editor.suggestedName, data.name)
+    }
+
     // The export holds the settings as they are now. It does not replace saving them.
     function test_export_for_windows() {
         click("polling500")
