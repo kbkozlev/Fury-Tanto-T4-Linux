@@ -80,9 +80,10 @@ prints `No mouse found.`
 tantoctl watch-dpi --device DEVICE [SECONDS]
 ```
 
-Prints the number of the DPI stage each time it changes, for example when you press the DPI
-button. It stops after 30 seconds, or after the number of seconds that you give. The stage
-in use is not shown until it changes.
+Prints the number of the DPI stage each time you change it with the mouse, for example with
+the DPI button. It stops after 30 seconds, or after the number of seconds that you give. The
+mouse does not report the stage in use, or a change made by the computer, such as with
+`dpi-stage`.
 
 ```text
 $ tantoctl watch-dpi --device /dev/hidraw3 60

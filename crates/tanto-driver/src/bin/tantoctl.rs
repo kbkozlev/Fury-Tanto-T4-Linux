@@ -12,7 +12,7 @@ Find and watch the mouse:
   tantoctl info
       List the connected mice, with the DEVICE of each.
   tantoctl watch-dpi --device DEVICE [SECONDS]
-      Print the DPI stage whenever it changes, for 30 seconds unless given.
+      Print the DPI stage whenever a button changes it, for 30 seconds unless given.
 
 Work with profile files, without a mouse:
   tantoctl profile main [FILE.json]

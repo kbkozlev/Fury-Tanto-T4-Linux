@@ -689,7 +689,7 @@ mouse.
 
 | Bytes | Meaning | Source |
 | --- | --- | --- |
-| `03 10 10 stage 00` | The DPI stage changed, 1–7 | Tested |
+| `03 10 10 stage 00` | A button changed the DPI stage, 1–7. Not sent when a DPI report changes it, tested over the cable | Tested |
 | `03 10 20 rate …` | The polling rate changed. Not sent when the computer changes the rate. The last byte is unknown | App |
 | `03 10 40 state percent` | Battery level, 0–100. State 1: not charging, 2: full, 3: charging | Tested, except state 2 |
 | `03 10 50 status id` | Receipt for the report `id`. Status 0: accepted, 1: rejected | Tested |
