@@ -9,8 +9,8 @@ Homepage: https://github.com/kbkozlev/Fury-Tanto-T4-Linux
 
 Package: fury-tanto-t4
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qt6-svg-plugins, libglib2.0-bin, kdialog, udev
-Recommends: qt6-wayland
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtquick-window, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qt6-svg-plugins, libglib2.0-bin, udev, xdg-desktop-portal
+Recommends: qt6-wayland, xdg-desktop-portal-gtk | xdg-desktop-portal-backend
 Description: configuration utility for the Fury Tanto T4 Wireless mouse
  Qt 6 workbench and command-line utility for profiles, DPI, polling, button
  assignments, and power settings on the Fury Tanto T4 Wireless. Full profile

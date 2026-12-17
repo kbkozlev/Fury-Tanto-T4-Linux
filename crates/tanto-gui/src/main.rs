@@ -2,6 +2,7 @@ mod backend;
 mod controller;
 mod files;
 mod library;
+mod portal;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
 use std::sync::Arc;

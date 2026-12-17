@@ -34,7 +34,7 @@ impl ProfileLibrary {
                 return folder;
             }
         }
-        // KDialog uses the user's last location when given an empty start path.
+        // Without a start folder the desktop chooses one.
         PathBuf::new()
     }
 
