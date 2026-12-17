@@ -1,7 +1,7 @@
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
 fn main() {
-    println!("cargo:rerun-if-changed=include/window_icon.h");
+    println!("cargo:rerun-if-changed=include");
     let builder = CxxQtBuilder::new_qml_module(
         QmlModule::new("Tanto.Workbench")
             .qml_file(QmlFile::from("qml/Theme.qml").singleton(true))
@@ -44,7 +44,7 @@ fn main() {
         "assets/trash.svg",
         "assets/undo.svg",
     ])
-    .files(["src/controller.rs", "src/main.rs"]);
+    .files(["src/controller.rs", "src/main.rs", "src/window.rs"]);
     // SAFETY: Only add the directory for our own header; keep compiler and ABI settings intact.
     unsafe {
         builder.cc_builder(|build| {
